@@ -1,38 +1,32 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { scripts, type InsertScript, type ScriptResponse } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getScripts(): Promise<ScriptResponse[]>;
+  getScript(id: number): Promise<ScriptResponse | undefined>;
+  createScript(script: InsertScript): Promise<ScriptResponse>;
+  deleteScript(id: number): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getScripts(): Promise<ScriptResponse[]> {
+    return await db.select().from(scripts).orderBy(desc(scripts.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getScript(id: number): Promise<ScriptResponse | undefined> {
+    const [script] = await db.select().from(scripts).where(eq(scripts.id, id));
+    return script;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createScript(script: InsertScript): Promise<ScriptResponse> {
+    const [created] = await db.insert(scripts).values(script).returning();
+    return created;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async deleteScript(id: number): Promise<void> {
+    await db.delete(scripts).where(eq(scripts.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
