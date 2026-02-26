@@ -12,15 +12,15 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
-import { Sparkles, Wand2, Youtube, Loader2, ArrowRight } from "lucide-react";
+import { Sparkles, Wand2, Loader2, Flame } from "lucide-react";
 
 const formSchema = api.scripts.create.input;
 
 const SUGGESTIONS = [
-  "Top 5 productivity hacks for developers",
-  "The secret history of the Nintendo GameCube",
-  "Why your morning coffee is making you tired",
-  "React vs Vue in 60 seconds",
+  "What happens if the Sun disappeared right now",
+  "What happens if you never slept again",
+  "What happens if Earth's gravity doubled overnight",
+  "What happens if all ice on Earth melted instantly",
 ];
 
 export default function Home() {
@@ -42,7 +42,7 @@ export default function Home() {
       const newScript = await createScript.mutateAsync(values);
       toast({
         title: "Script Generated!",
-        description: "Your masterpiece is ready.",
+        description: "Your dramatic narration is ready.",
       });
       setLocation(`/script/${newScript.id}`);
     } catch (error) {
@@ -74,14 +74,14 @@ export default function Home() {
                 transition={{ type: "spring", delay: 0.1 }}
                 className="w-16 h-16 bg-white/5 rounded-2xl mx-auto flex items-center justify-center shadow-xl border border-white/10"
               >
-                <Youtube className="w-8 h-8 text-primary" />
+                <Flame className="w-8 h-8 text-primary" />
               </motion.div>
               <div className="space-y-4">
                 <h1 className="text-4xl md:text-6xl font-display font-bold tracking-tight text-white">
-                  Create viral <span className="text-gradient">Shorts</span> in seconds.
+                  Create <span className="text-gradient">What If</span> Shorts
                 </h1>
                 <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto font-light leading-relaxed">
-                  Describe your idea, and our AI will craft a high-retention, perfectly paced script tailored for YouTube, TikTok, or Instagram Reels.
+                  Enter a dramatic "What happens if" scenario. AI generates the script, cinematic visuals, realistic narration, and a downloadable video for your channel.
                 </p>
               </div>
             </div>
@@ -96,8 +96,9 @@ export default function Home() {
                       <FormItem>
                         <FormControl>
                           <Textarea
-                            placeholder="What is your video about? Be as specific or vague as you want..."
+                            placeholder="What happens if... (describe your dramatic scenario)"
                             className="min-h-[160px] resize-none bg-transparent border-0 focus-visible:ring-0 text-lg md:text-xl p-4 md:p-6 placeholder:text-muted-foreground/50 text-white"
+                            data-testid="input-topic"
                             {...field}
                           />
                         </FormControl>
@@ -117,6 +118,7 @@ export default function Home() {
                           type="button"
                           onClick={() => form.setValue("topic", suggestion)}
                           className="text-xs bg-white/5 hover:bg-white/10 text-white/70 hover:text-white px-3 py-1.5 rounded-full whitespace-nowrap transition-colors border border-white/5"
+                          data-testid={`button-suggestion-${i}`}
                         >
                           {suggestion}
                         </button>
@@ -128,6 +130,7 @@ export default function Home() {
                       size="lg"
                       disabled={!form.watch("topic")?.trim()}
                       className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 text-white shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/40 hover:-translate-y-0.5 transition-all duration-300 font-semibold px-8"
+                      data-testid="button-generate-script"
                     >
                       <Wand2 className="w-4 h-4 mr-2" />
                       Generate Script
@@ -150,7 +153,6 @@ export default function Home() {
                 <Sparkles className="w-10 h-10 text-primary animate-pulse" />
               </div>
               
-              {/* Orbital animation rings */}
               <svg className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-48 -z-0 animate-[spin_4s_linear_infinite] opacity-20">
                 <circle cx="96" cy="96" r="90" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" className="text-primary" />
               </svg>
@@ -161,16 +163,15 @@ export default function Home() {
                 Crafting your script <Loader2 className="w-5 h-5 animate-spin text-primary" />
               </h2>
               <p className="text-muted-foreground max-w-md mx-auto">
-                Analyzing the topic, optimizing for retention, and writing the perfect hook...
+                Building a dramatic narrative, creating tension, and writing the perfect hook...
               </p>
             </div>
             
-            {/* Fake progress items */}
             <div className="w-full max-w-xs space-y-3 text-left">
               {[
-                { label: "Researching topic angles", delay: 0 },
-                { label: "Writing high-retention hook", delay: 1.5 },
-                { label: "Structuring main content", delay: 3 },
+                { label: "Researching dramatic angles", delay: 0 },
+                { label: "Writing attention-grabbing hook", delay: 1.5 },
+                { label: "Building cinematic narrative", delay: 3 },
               ].map((step, i) => (
                 <motion.div 
                   key={i}

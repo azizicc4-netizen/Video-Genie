@@ -16,7 +16,9 @@ export const scenes = pgTable("scenes", {
   sceneNumber: integer("scene_number").notNull(),
   description: text("description").notNull(),
   textOverlay: text("text_overlay").notNull(),
+  narrationText: text("narration_text").notNull().default(""),
   imageData: text("image_data").notNull(),
+  audioData: text("audio_data").notNull().default(""),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
