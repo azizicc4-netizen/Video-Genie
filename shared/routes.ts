@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { insertScriptSchema, scripts } from "./schema";
+import { insertScriptSchema, scripts, scenes } from "./schema";
 
 export const errorSchemas = {
   validation: z.object({
@@ -49,6 +49,24 @@ export const api = {
       responses: {
         204: z.void(),
         404: errorSchemas.notFound,
+      },
+    },
+  },
+  scenes: {
+    list: {
+      method: "GET" as const,
+      path: "/api/scripts/:id/scenes" as const,
+      responses: {
+        200: z.array(z.custom<typeof scenes.$inferSelect>()),
+      },
+    },
+    generate: {
+      method: "POST" as const,
+      path: "/api/scripts/:id/scenes/generate" as const,
+      responses: {
+        200: z.object({ message: z.string() }),
+        404: errorSchemas.notFound,
+        500: errorSchemas.internal,
       },
     },
   },

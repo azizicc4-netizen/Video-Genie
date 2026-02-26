@@ -1,12 +1,15 @@
 import { db } from "./db";
-import { scripts, type InsertScript, type ScriptResponse } from "@shared/schema";
-import { eq, desc } from "drizzle-orm";
+import { scripts, scenes, type InsertScript, type InsertScene, type ScriptResponse, type SceneResponse } from "@shared/schema";
+import { eq, desc, asc } from "drizzle-orm";
 
 export interface IStorage {
   getScripts(): Promise<ScriptResponse[]>;
   getScript(id: number): Promise<ScriptResponse | undefined>;
   createScript(script: InsertScript): Promise<ScriptResponse>;
   deleteScript(id: number): Promise<void>;
+  getScenesByScript(scriptId: number): Promise<SceneResponse[]>;
+  createScene(scene: InsertScene): Promise<SceneResponse>;
+  deleteScenesByScript(scriptId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -25,7 +28,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteScript(id: number): Promise<void> {
+    await db.delete(scenes).where(eq(scenes.scriptId, id));
     await db.delete(scripts).where(eq(scripts.id, id));
+  }
+
+  async getScenesByScript(scriptId: number): Promise<SceneResponse[]> {
+    return await db.select().from(scenes).where(eq(scenes.scriptId, scriptId)).orderBy(asc(scenes.sceneNumber));
+  }
+
+  async createScene(scene: InsertScene): Promise<SceneResponse> {
+    const [created] = await db.insert(scenes).values(scene).returning();
+    return created;
+  }
+
+  async deleteScenesByScript(scriptId: number): Promise<void> {
+    await db.delete(scenes).where(eq(scenes.scriptId, scriptId));
   }
 }
 

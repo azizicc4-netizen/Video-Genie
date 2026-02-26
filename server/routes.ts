@@ -30,7 +30,7 @@ export async function registerRoutes(
   app.post(api.scripts.create.path, async (req, res) => {
     try {
       const input = api.scripts.create.input.parse(req.body);
-      
+
       const response = await openai.chat.completions.create({
         model: "gpt-5.2",
         messages: [
@@ -47,8 +47,7 @@ export async function registerRoutes(
       });
 
       const content = response.choices[0]?.message?.content || "Could not generate script.";
-      
-      // Auto-generate a title based on the topic
+
       const titleResponse = await openai.chat.completions.create({
         model: "gpt-5.2",
         messages: [
@@ -92,7 +91,103 @@ export async function registerRoutes(
     }
   });
 
-  // Seed data function
+  app.get(api.scenes.list.path, async (req, res) => {
+    const scriptId = Number(req.params.id);
+    const scriptScenes = await storage.getScenesByScript(scriptId);
+    res.json(scriptScenes);
+  });
+
+  app.post(api.scenes.generate.path, async (req, res) => {
+    try {
+      const scriptId = Number(req.params.id);
+      const script = await storage.getScript(scriptId);
+      if (!script) {
+        return res.status(404).json({ message: "Script not found" });
+      }
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      res.write(`data: ${JSON.stringify({ type: "status", message: "Analyzing script and creating scene breakdown..." })}\n\n`);
+
+      const sceneBreakdown = await openai.chat.completions.create({
+        model: "gpt-5.2",
+        messages: [
+          {
+            role: "system",
+            content: `You are an expert storyboard artist for YouTube shorts. Break down a video script into 4-6 visual scenes. For each scene, provide:
+1. A vivid, detailed image description (for AI image generation) - describe the visual composition, colors, mood, style. Use a cinematic, high quality style.
+2. A short text overlay (1-2 lines max) that appears on screen during this scene.
+
+Return ONLY valid JSON array with objects having "imagePrompt" and "textOverlay" fields. Example:
+[{"imagePrompt": "A dramatic close-up of a steaming cup of coffee on a wooden desk, warm golden morning light streaming through window, photorealistic, cinematic, 9:16 vertical format", "textOverlay": "Your morning coffee might be sabotaging your energy..."}]`
+          },
+          {
+            role: "user",
+            content: `Break this YouTube short script into visual scenes:\n\n${script.content}`
+          }
+        ],
+        max_completion_tokens: 8192,
+      });
+
+      let scenesData: Array<{ imagePrompt: string; textOverlay: string }> = [];
+      try {
+        const rawContent = sceneBreakdown.choices[0]?.message?.content || "[]";
+        const jsonMatch = rawContent.match(/\[[\s\S]*\]/);
+        scenesData = JSON.parse(jsonMatch ? jsonMatch[0] : rawContent);
+      } catch (parseErr) {
+        console.error("Failed to parse scene breakdown:", parseErr);
+        res.write(`data: ${JSON.stringify({ type: "error", message: "Failed to break down script into scenes" })}\n\n`);
+        res.end();
+        return;
+      }
+
+      await storage.deleteScenesByScript(scriptId);
+
+      res.write(`data: ${JSON.stringify({ type: "status", message: `Creating ${scenesData.length} scene images...`, totalScenes: scenesData.length })}\n\n`);
+
+      for (let i = 0; i < scenesData.length; i++) {
+        const scene = scenesData[i];
+        res.write(`data: ${JSON.stringify({ type: "progress", current: i + 1, total: scenesData.length, message: `Generating scene ${i + 1} of ${scenesData.length}...` })}\n\n`);
+
+        try {
+          const imageResponse = await openai.images.generate({
+            model: "gpt-image-1",
+            prompt: `${scene.imagePrompt}. Style: cinematic, vibrant, vertical 9:16 YouTube Shorts format, high quality, professional lighting`,
+            size: "1024x1024",
+          });
+
+          const imageBase64 = imageResponse.data[0]?.b64_json || "";
+
+          const savedScene = await storage.createScene({
+            scriptId,
+            sceneNumber: i + 1,
+            description: scene.imagePrompt,
+            textOverlay: scene.textOverlay,
+            imageData: imageBase64,
+          });
+
+          res.write(`data: ${JSON.stringify({ type: "scene_complete", sceneNumber: i + 1, scene: { id: savedScene.id, sceneNumber: savedScene.sceneNumber, textOverlay: savedScene.textOverlay } })}\n\n`);
+        } catch (imgErr) {
+          console.error(`Failed to generate image for scene ${i + 1}:`, imgErr);
+          res.write(`data: ${JSON.stringify({ type: "scene_error", sceneNumber: i + 1, message: `Failed to generate image for scene ${i + 1}` })}\n\n`);
+        }
+      }
+
+      res.write(`data: ${JSON.stringify({ type: "done", message: "All scenes generated!" })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("Scene generation error:", err);
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ type: "error", message: "Failed to generate scenes" })}\n\n`);
+        res.end();
+      } else {
+        res.status(500).json({ message: "Failed to generate scenes" });
+      }
+    }
+  });
+
   async function seedDatabase() {
     try {
       const existingItems = await storage.getScripts();
@@ -113,7 +208,6 @@ export async function registerRoutes(
     }
   }
 
-  // Run seeding on startup
   seedDatabase();
 
   return httpServer;
