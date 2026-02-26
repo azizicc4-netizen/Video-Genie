@@ -74,6 +74,30 @@ export function useCreateScript() {
   });
 }
 
+export function useUpdateScript() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: z.infer<typeof api.scripts.update.input> }) => {
+      const url = buildUrl(api.scripts.update.path, { id });
+      const res = await fetch(url, {
+        method: api.scripts.update.method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        credentials: "include",
+      });
+
+      if (res.status === 404) throw new Error("Script not found");
+      if (!res.ok) throw new Error("Failed to update script");
+      return res.json();
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: [api.scripts.list.path] });
+      queryClient.invalidateQueries({ queryKey: [api.scripts.get.path, variables.id] });
+    },
+  });
+}
+
 export function useDeleteScript() {
   const queryClient = useQueryClient();
 

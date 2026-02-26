@@ -2,6 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
+import { updateScriptSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
 import { textToSpeech } from "./replit_integrations/audio/client";
@@ -37,14 +38,29 @@ export async function registerRoutes(
         messages: [
           {
             role: "system",
-            content: `You are an expert YouTube Shorts scriptwriter specializing in dramatic "What Happens If" scenarios. Write a gripping 45-60 second video script that:
-- Opens with a shocking hook question that immediately grabs attention
-- Builds tension with escalating consequences and dramatic details
-- Uses vivid, cinematic language that paints mental images
-- Includes surprising facts or scientific details
-- Ends with a mind-blowing conclusion or twist
-- Tone: dramatic narrator voice, like a documentary thriller
-Return ONLY the raw narration script text — no stage directions, no labels, no formatting.`
+            content: `You are a top-tier YouTube Shorts and TikTok scriptwriter who creates VIRAL "What Happens If" content.
+
+WRITING RULES:
+- Use SIMPLE, everyday words. Write at a middle school reading level. No complex vocabulary.
+- Short punchy sentences. 5-12 words per sentence max.
+- Sound EXCITED and CURIOUS — like you're genuinely amazed by what you're about to tell people.
+- Use rhetorical questions to keep viewers hooked: "But wait... what happens next?"
+- Create PATTERN INTERRUPTS every 5-8 seconds to reset attention.
+
+VIRAL STRUCTURE (optimized for TikTok/Shorts algorithm):
+1. HOOK (0-3 seconds): Start with the most shocking part. Make them NEED to keep watching.
+2. BUILD-UP (3-20 seconds): Escalate with "and it gets worse..." or "but here's the crazy part..."
+3. CLIMAX (20-40 seconds): The most mind-blowing facts and consequences.
+4. TWIST/PAYOFF (40-55 seconds): Something unexpected they didn't see coming.
+5. LOOP HOOK (last 3 seconds): End with something that makes them want to rewatch or comment.
+
+RETENTION TRICKS:
+- Never say "in this video" — just START with the content.
+- Use "you" language: "Imagine YOU are standing there when..."
+- Add emotional triggers: fear, curiosity, amazement.
+- End sentences mid-thought at scene transitions to create curiosity gaps.
+
+Return ONLY the raw narration text. No labels, no timestamps, no formatting.`
           },
           {
             role: "user",
@@ -61,7 +77,7 @@ Return ONLY the raw narration script text — no stage directions, no labels, no
         messages: [
           {
             role: "system",
-            content: "You are a YouTube expert specializing in viral 'What If' content. Give a catchy, dramatic 3-7 word title. Make it punchy and curiosity-driven. Do not include quotes."
+            content: "Create a viral YouTube Shorts / TikTok title. Make it 3-7 words, use curiosity and drama. No quotes. Examples: 'What If You Stopped Sleeping', 'Earth Without The Moon'. Make people NEED to click."
           },
           {
             role: "user",
@@ -75,6 +91,7 @@ Return ONLY the raw narration script text — no stage directions, no labels, no
         topic: input.topic,
         title,
         content,
+        bgMusic: "dramatic",
       });
 
       res.status(201).json(script);
@@ -87,6 +104,23 @@ Return ONLY the raw narration script text — no stage directions, no labels, no
         });
       }
       res.status(500).json({ message: "Failed to generate script" });
+    }
+  });
+
+  app.patch(api.scripts.update.path, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const data = updateScriptSchema.parse(req.body);
+      const updated = await storage.updateScript(id, data);
+      if (!updated) {
+        return res.status(404).json({ message: "Script not found" });
+      }
+      res.json(updated);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      res.status(500).json({ message: "Failed to update script" });
     }
   });
 
@@ -124,27 +158,36 @@ Return ONLY the raw narration script text — no stage directions, no labels, no
         messages: [
           {
             role: "system",
-            content: `You are an expert cinematic storyboard artist for dramatic YouTube Shorts in the "What Happens If" genre. Break down a narration script into 5-8 cinematic scenes for a visually stunning vertical video.
+            content: `You are a viral TikTok/YouTube Shorts storyboard artist for "What Happens If" content.
 
-For each scene, provide:
-1. "imagePrompt" — An extremely detailed, cinematic image description for AI image generation. Include: dramatic lighting, camera angle, atmosphere, colors, mood. Think Hollywood disaster movie / documentary cinematography. Every image should feel like a frame from a big-budget production. Always specify "vertical 9:16 aspect ratio".
-2. "textOverlay" — A short, punchy 3-8 word text that appears on screen (dramatic, attention-grabbing, use caps for emphasis)
-3. "narration" — The exact narration text to be spoken during this scene (split the full script evenly across scenes)
+Break the narration into 5-8 cinematic scenes optimized for MAXIMUM RETENTION on short-form video.
 
-The narration field must contain the ACTUAL words from the script distributed across scenes. Together, all narration fields should cover the entire script.
+For each scene provide:
+1. "imagePrompt" — Ultra-detailed cinematic image description. Think Hollywood blockbuster frames. Include: dramatic lighting, specific camera angle (close-up, aerial, wide shot), vivid colors, atmosphere, emotion. Always specify "vertical 9:16 aspect ratio". Make each image feel like a movie poster.
 
-Return ONLY valid JSON array. Example:
-[{"imagePrompt": "Hyper-realistic aerial view of Earth from space showing a massive asteroid approaching, dramatic rim lighting, deep space background with stars, volumetric clouds visible on Earth's surface, cinematic NASA-style photography, vertical 9:16 aspect ratio", "textOverlay": "WHAT IF it hits tomorrow?", "narration": "What if a massive asteroid was heading straight for Earth right now?"}]`
+2. "textOverlay" — TikTok-style bold text, 2-5 words ONLY. Use CAPS for emphasis. These appear as centered subtitles. Keep them short and punchy. Examples: "IT GETS WORSE", "But then...", "YOU WON'T BELIEVE THIS"
+
+3. "narration" — The exact words spoken during this scene. Distribute the ENTIRE script across scenes evenly. Use simple, everyday words.
+
+4. "subtitleChunks" — Break the narration into short phrase chunks (3-6 words each) for animated subtitles. Each chunk appears one at a time, TikTok style. Example: ["What if the sun", "just disappeared", "right now?"]
+
+PACING RULES:
+- Scene 1: HOOK — most shocking visual + question (2-3 seconds of narration)
+- Scenes 2-3: BUILD — escalating consequences (5-7 seconds each)
+- Scenes 4-6: CLIMAX — most dramatic visuals (5-7 seconds each)
+- Last scene: TWIST + LOOP — surprising conclusion that makes viewers rewatch
+
+Return ONLY valid JSON array.`
           },
           {
             role: "user",
-            content: `Break this script into cinematic scenes with narration:\n\n${script.content}`
+            content: `Break this into cinematic scenes with subtitles:\n\n${script.content}`
           }
         ],
         max_completion_tokens: 8192,
       });
 
-      let scenesData: Array<{ imagePrompt: string; textOverlay: string; narration: string }> = [];
+      let scenesData: Array<{ imagePrompt: string; textOverlay: string; narration: string; subtitleChunks?: string[] }> = [];
       try {
         const rawContent = sceneBreakdown.choices[0]?.message?.content || "[]";
         const jsonMatch = rawContent.match(/\[[\s\S]*\]/);
@@ -159,7 +202,7 @@ Return ONLY valid JSON array. Example:
       await storage.deleteScenesByScript(scriptId);
 
       const totalSteps = scenesData.length * 2;
-      res.write(`data: ${JSON.stringify({ type: "status", message: `Creating ${scenesData.length} cinematic scenes with narration...`, totalScenes: scenesData.length })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "status", message: `Creating ${scenesData.length} cinematic scenes...`, totalScenes: scenesData.length })}\n\n`);
 
       for (let i = 0; i < scenesData.length; i++) {
         const scene = scenesData[i];
@@ -181,7 +224,7 @@ Return ONLY valid JSON array. Example:
           try {
             const audioBuffer = await textToSpeech(
               scene.narration,
-              "onyx",
+              "nova",
               "mp3"
             );
             audioBase64 = audioBuffer.toString("base64");
@@ -189,12 +232,17 @@ Return ONLY valid JSON array. Example:
             console.error(`Failed to generate audio for scene ${i + 1}:`, audioErr);
           }
 
+          const subtitleData = scene.subtitleChunks ? JSON.stringify(scene.subtitleChunks) : "";
+          const narrationWithSubs = subtitleData
+            ? `${scene.narration}\n---SUBS---\n${subtitleData}`
+            : scene.narration;
+
           const savedScene = await storage.createScene({
             scriptId,
             sceneNumber: i + 1,
             description: scene.imagePrompt,
             textOverlay: scene.textOverlay,
-            narrationText: scene.narration,
+            narrationText: narrationWithSubs,
             imageData: imageBase64,
             audioData: audioBase64,
           });
@@ -206,7 +254,7 @@ Return ONLY valid JSON array. Example:
         }
       }
 
-      res.write(`data: ${JSON.stringify({ type: "done", message: "All scenes generated with narration!" })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "done", message: "All scenes generated!" })}\n\n`);
       res.end();
     } catch (err) {
       console.error("Scene generation error:", err);
@@ -226,12 +274,8 @@ Return ONLY valid JSON array. Example:
         await storage.createScript({
           title: "What If Earth Stopped Spinning",
           topic: "What happens if the Earth suddenly stopped rotating",
-          content: "What if the Earth just... stopped spinning? Right now. In this very moment. Everything not bolted to the ground would keep moving at a thousand miles per hour. The oceans would surge across continents in massive tsunamis hundreds of feet tall. The atmosphere itself would become a hypersonic wind, stripping the surface clean. One side of the planet would be locked in eternal scorching daylight, while the other freezes in permanent darkness. The magnetic field would collapse, leaving us exposed to deadly solar radiation. Within weeks, all life on Earth would be gone. The simple rotation we never think about... is the only thing keeping us alive."
-        });
-        await storage.createScript({
-          title: "What If You Fell Into a Black Hole",
-          topic: "What happens if you fall into a black hole",
-          content: "Imagine you're falling into a black hole. At first, nothing seems wrong. You're floating, weightless, drifting toward the darkness. But something horrifying is already happening. The gravity at your feet is pulling millions of times harder than at your head. Your body begins to stretch like spaghetti — scientists literally call this spaghettification. Time itself warps around you. To an observer watching from a safe distance, you appear to freeze at the edge, your image slowly fading to red, then disappearing forever. But from your perspective, you cross the event horizon in an instant. There is no going back. Light cannot escape. Information cannot escape. You cannot escape. And at the center, the singularity, physics itself breaks down. Everything you are is crushed into an infinitely small point."
+          content: "What if the Earth just stopped spinning? Right now. This very second. Everything not attached to the ground keeps moving. At a thousand miles per hour. The oceans surge across entire continents. Walls of water hundreds of feet tall. The air itself becomes a weapon. A hypersonic wind strips everything clean. But here's the scary part. One side of Earth gets locked in permanent sunlight. The other side? Frozen darkness. Forever. The magnetic field collapses. Solar radiation pours in. Nothing survives. That simple spin you never even think about? It's the only thing keeping you alive right now.",
+          bgMusic: "dramatic",
         });
       }
     } catch (error) {

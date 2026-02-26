@@ -43,6 +43,20 @@ export const api = {
         500: errorSchemas.internal,
       },
     },
+    update: {
+      method: "PATCH" as const,
+      path: "/api/scripts/:id" as const,
+      input: z.object({
+        title: z.string().optional(),
+        content: z.string().optional(),
+        bgMusic: z.string().optional(),
+      }),
+      responses: {
+        200: z.custom<typeof scripts.$inferSelect>(),
+        404: errorSchemas.notFound,
+        500: errorSchemas.internal,
+      },
+    },
     delete: {
       method: "DELETE" as const,
       path: "/api/scripts/:id" as const,

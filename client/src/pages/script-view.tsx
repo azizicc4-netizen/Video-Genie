@@ -1,9 +1,11 @@
 import { useParams, useLocation } from "wouter";
-import { useScript, useDeleteScript, useScenes } from "@/hooks/use-scripts";
+import { useScript, useDeleteScript, useScenes, useUpdateScript } from "@/hooks/use-scripts";
 import { motion } from "framer-motion";
 import { format } from "date-fns";
-import { Trash2, Copy, CheckCheck, Loader2, PlaySquare, Film, Sparkles } from "lucide-react";
+import { Trash2, Copy, CheckCheck, Loader2, PlaySquare, Film, Sparkles, Pencil, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,6 +24,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { VideoPlayer } from "@/components/video-player";
+import { MusicSelector } from "@/components/music-selector";
 
 interface GenerationProgress {
   status: string;
@@ -35,6 +38,7 @@ export default function ScriptView() {
   const { data: script, isLoading, isError } = useScript(scriptId);
   const { data: scenes, isLoading: scenesLoading } = useScenes(scriptId);
   const deleteScript = useDeleteScript();
+  const updateScript = useUpdateScript();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -44,14 +48,86 @@ export default function ScriptView() {
   const [genProgress, setGenProgress] = useState<GenerationProgress>({ status: "", current: 0, total: 0 });
   const abortRef = useRef<AbortController | null>(null);
 
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [bgMusic, setBgMusic] = useState("dramatic");
+  const [customMusicFile, setCustomMusicFile] = useState<File | null>(null);
+  const [customMusicUrl, setCustomMusicUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (script) {
+      setBgMusic(script.bgMusic || "dramatic");
+    }
+  }, [script]);
+
   useEffect(() => {
     return () => {
       if (abortRef.current) {
         abortRef.current.abort();
         abortRef.current = null;
       }
+      if (customMusicUrl) {
+        URL.revokeObjectURL(customMusicUrl);
+      }
     };
-  }, []);
+  }, [customMusicUrl]);
+
+  const handleStartEdit = () => {
+    if (!script) return;
+    setEditTitle(script.title);
+    setEditContent(script.content);
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!scriptId) return;
+    if (!editTitle.trim()) {
+      toast({ title: "Title cannot be empty", variant: "destructive" });
+      return;
+    }
+    if (!editContent.trim()) {
+      toast({ title: "Script content cannot be empty", variant: "destructive" });
+      return;
+    }
+    try {
+      await updateScript.mutateAsync({
+        id: scriptId,
+        data: { title: editTitle.trim(), content: editContent.trim() },
+      });
+      setIsEditing(false);
+      toast({ title: "Script updated!" });
+    } catch (error) {
+      toast({
+        title: "Failed to save",
+        description: error instanceof Error ? error.message : "Unknown error",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+  };
+
+  const handleMusicChange = async (musicId: string) => {
+    const previousMusic = bgMusic;
+    setBgMusic(musicId);
+    if (scriptId && musicId !== "custom") {
+      try {
+        await updateScript.mutateAsync({ id: scriptId, data: { bgMusic: musicId } });
+      } catch {
+        setBgMusic(previousMusic);
+        toast({ title: "Failed to save music preference", variant: "destructive" });
+      }
+    }
+  };
+
+  const handleCustomFile = (file: File) => {
+    setCustomMusicFile(file);
+    if (customMusicUrl) URL.revokeObjectURL(customMusicUrl);
+    setCustomMusicUrl(URL.createObjectURL(file));
+  };
 
   const handleCopy = async () => {
     if (!script) return;
@@ -124,7 +200,7 @@ export default function ScriptView() {
                 toast({ title: event.message, variant: "destructive" });
                 break;
               case "done":
-                toast({ title: "Video generated!", description: "Your animated scenes are ready to preview." });
+                toast({ title: "Video generated!", description: "Your video with narration is ready." });
                 break;
               case "error":
                 toast({ title: event.message, variant: "destructive" });
@@ -184,16 +260,25 @@ export default function ScriptView() {
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4 }}
-      className="max-w-5xl mx-auto px-4 sm:px-6 py-12 pb-32"
+      className="max-w-6xl mx-auto px-4 sm:px-6 py-12 pb-32"
     >
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-10">
         <div className="space-y-3 flex-1">
-          <h1 className="text-3xl md:text-4xl font-display font-bold text-white tracking-tight leading-tight">
-            {script.title}
-          </h1>
+          {isEditing ? (
+            <Input
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="text-2xl md:text-3xl font-display font-bold bg-white/5 border-white/20 text-white"
+              data-testid="input-edit-title"
+            />
+          ) : (
+            <h1 className="text-3xl md:text-4xl font-display font-bold text-white tracking-tight leading-tight">
+              {script.title}
+            </h1>
+          )}
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="bg-primary/20 text-primary-foreground px-3 py-1 rounded-full font-medium border border-primary/30">
-              Topic: {script.topic}
+              {script.topic}
             </span>
             <span className="text-muted-foreground flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-white/20" />
@@ -203,55 +288,89 @@ export default function ScriptView() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <Button
-            onClick={handleGenerateVideo}
-            disabled={isGenerating}
-            className="bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg shadow-primary/25"
-            data-testid="button-generate-video"
-          >
-            {isGenerating ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Film className="w-4 h-4 mr-2" />
-            )}
-            {isGenerating ? "Generating..." : hasScenes ? "Regenerate Video" : "Generate Video"}
-          </Button>
-
-          <Button
-            onClick={handleCopy}
-            variant="outline"
-            className="bg-white/5 border-white/10"
-            data-testid="button-copy-script"
-          >
-            {copied ? <CheckCheck className="w-4 h-4 mr-2 text-green-400" /> : <Copy className="w-4 h-4 mr-2" />}
-            {copied ? "Copied!" : "Copy"}
-          </Button>
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive" className="bg-destructive/10 text-destructive border border-destructive/20" data-testid="button-delete-script">
-                <Trash2 className="w-4 h-4" />
+          {isEditing ? (
+            <>
+              <Button
+                onClick={handleSaveEdit}
+                disabled={updateScript.isPending}
+                className="bg-green-600 hover:bg-green-700 text-white"
+                data-testid="button-save-edit"
+              >
+                {updateScript.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                Save
               </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent className="bg-card border-border/50 text-foreground">
-              <AlertDialogHeader>
-                <AlertDialogTitle className="font-display">Delete Script</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Are you sure you want to delete "{script.title}"? This action cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel className="bg-white/5 border-white/10">Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleDelete}
-                  className="bg-destructive text-destructive-foreground"
-                >
-                  {deleteScript.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+              <Button
+                onClick={handleCancelEdit}
+                variant="outline"
+                className="bg-white/5 border-white/10"
+                data-testid="button-cancel-edit"
+              >
+                <X className="w-4 h-4 mr-2" />
+                Cancel
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                onClick={handleStartEdit}
+                variant="outline"
+                className="bg-white/5 border-white/10"
+                data-testid="button-edit-script"
+              >
+                <Pencil className="w-4 h-4 mr-2" />
+                Edit
+              </Button>
+              <Button
+                onClick={handleGenerateVideo}
+                disabled={isGenerating}
+                className="bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-lg shadow-primary/25"
+                data-testid="button-generate-video"
+              >
+                {isGenerating ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Film className="w-4 h-4 mr-2" />
+                )}
+                {isGenerating ? "Generating..." : hasScenes ? "Regenerate Video" : "Generate Video"}
+              </Button>
+
+              <Button
+                onClick={handleCopy}
+                variant="outline"
+                className="bg-white/5 border-white/10"
+                data-testid="button-copy-script"
+              >
+                {copied ? <CheckCheck className="w-4 h-4 mr-2 text-green-400" /> : <Copy className="w-4 h-4 mr-2" />}
+                {copied ? "Copied!" : "Copy"}
+              </Button>
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="destructive" className="bg-destructive/10 text-destructive border border-destructive/20" data-testid="button-delete-script">
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="bg-card border-border/50 text-foreground">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="font-display">Delete Script</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Are you sure you want to delete "{script.title}"? This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="bg-white/5 border-white/10">Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={handleDelete}
+                      className="bg-destructive text-destructive-foreground"
+                    >
+                      {deleteScript.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+                      Delete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          )}
         </div>
       </div>
 
@@ -273,7 +392,7 @@ export default function ScriptView() {
                 <p className="text-white font-semibold">{genProgress.status}</p>
                 {genProgress.total > 0 && (
                   <p className="text-muted-foreground text-sm">
-                    {genProgress.current} of {genProgress.total} scenes
+                    Step {genProgress.current} of {genProgress.total}
                   </p>
                 )}
               </div>
@@ -302,13 +421,33 @@ export default function ScriptView() {
         </motion.div>
       )}
 
-      <div className={`grid gap-8 ${hasScenes ? "lg:grid-cols-[1fr_auto]" : "grid-cols-1"}`}>
-        <div className="glass-panel rounded-3xl p-6 md:p-10 relative">
-          <div className="absolute top-0 left-8 w-20 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-b-lg" />
-          <div className="prose prose-invert max-w-none">
-            <div className="text-lg leading-relaxed text-white/90 whitespace-pre-wrap font-sans">
-              {script.content}
-            </div>
+      <div className={`grid gap-8 ${hasScenes ? "lg:grid-cols-[1fr_380px]" : "grid-cols-1"}`}>
+        <div className="space-y-6">
+          <div className="glass-panel rounded-3xl p-6 md:p-10 relative">
+            <div className="absolute top-0 left-8 w-20 h-1 bg-gradient-to-r from-primary to-purple-500 rounded-b-lg" />
+            {isEditing ? (
+              <Textarea
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                className="min-h-[400px] bg-white/5 border-white/20 text-white text-lg leading-relaxed resize-y"
+                data-testid="input-edit-content"
+              />
+            ) : (
+              <div className="prose prose-invert max-w-none">
+                <div className="text-lg leading-relaxed text-white/90 whitespace-pre-wrap font-sans" data-testid="text-script-content">
+                  {script.content}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="glass-panel rounded-2xl p-6">
+            <MusicSelector
+              value={bgMusic}
+              onChange={handleMusicChange}
+              onCustomFile={handleCustomFile}
+              customFileName={customMusicFile?.name}
+            />
           </div>
         </div>
 
@@ -323,7 +462,12 @@ export default function ScriptView() {
               <Film className="w-4 h-4" />
               Video Preview
             </h3>
-            <VideoPlayer scenes={scenes!} title={script.title} />
+            <VideoPlayer
+              scenes={scenes!}
+              title={script.title}
+              bgMusic={bgMusic}
+              customMusicUrl={customMusicUrl}
+            />
           </motion.div>
         )}
       </div>
