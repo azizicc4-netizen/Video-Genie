@@ -250,12 +250,10 @@ Return ONLY valid JSON array.`
 
           res.write(`data: ${JSON.stringify({ type: "progress", current: i * 2 + 2, total: totalSteps, message: `Generating scene ${i + 1} narration...` })}\n\n`);
 
-          const narrationWithDirection = addVoiceDirection(scene.narration, scene.pacingType || "build");
-
           let audioBase64 = "";
           try {
             const audioBuffer = await textToSpeech(
-              narrationWithDirection,
+              scene.narration,
               "nova",
               "mp3"
             );
@@ -320,19 +318,3 @@ Return ONLY valid JSON array.`
   return httpServer;
 }
 
-function addVoiceDirection(narration: string, pacingType: string): string {
-  switch (pacingType) {
-    case "hook":
-      return `[Speaking with intense energy and urgency, like breaking news] ${narration}`;
-    case "build":
-      return `[Speaking with growing excitement and curiosity, building tension with each sentence, slightly faster pace] ${narration}`;
-    case "climax":
-      return `[Speaking with peak dramatic intensity, emphasizing key words strongly, voice full of awe and amazement] ${narration}`;
-    case "twist":
-      return `[Speaking with a dramatic pause at the start, then revealing with genuine surprise and wonder, slower pace] ${narration}`;
-    case "loop":
-      return `[Speaking with a mysterious, thought-provoking tone that lingers, trailing off slightly at the end] ${narration}`;
-    default:
-      return `[Speaking with excitement and curiosity, like a passionate storyteller] ${narration}`;
-  }
-}
