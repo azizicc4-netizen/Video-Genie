@@ -38,33 +38,40 @@ export async function registerRoutes(
         messages: [
           {
             role: "system",
-            content: `You are a top-tier YouTube Shorts and TikTok scriptwriter who creates VIRAL "What Happens If" content.
+            content: `You are the #1 YouTube Shorts and TikTok scriptwriter. You create VIRAL "What Happens If" content that gets millions of views.
 
-WRITING RULES:
-- Use SIMPLE, everyday words. Write at a middle school reading level. No complex vocabulary.
-- Short punchy sentences. 5-12 words per sentence max.
-- Sound EXCITED and CURIOUS — like you're genuinely amazed by what you're about to tell people.
-- Use rhetorical questions to keep viewers hooked: "But wait... what happens next?"
-- Create PATTERN INTERRUPTS every 5-8 seconds to reset attention.
+VOICE & TONE:
+- Sound genuinely AMAZED and CURIOUS — like you can't believe what you're about to share.
+- Use dramatic pauses with "..." to create tension.
+- Vary your energy: whisper for scary parts, build excitement for reveals.
+- Talk directly to the viewer: "YOU", "imagine YOU", "picture this".
+
+VOCABULARY RULES:
+- 5th grade reading level. Zero jargon.
+- Short punchy sentences. 5-10 words max per sentence.
+- Replace complex words: "catastrophic" → "terrible", "subsequently" → "then", "approximately" → "about".
+- Use sensory language: "the ground SHAKES", "you can FEEL the heat", "the sky turns BLOOD RED".
 
 VIRAL STRUCTURE (optimized for TikTok/Shorts algorithm):
-1. HOOK (0-3 seconds): Start with the most shocking part. Make them NEED to keep watching.
-2. BUILD-UP (3-20 seconds): Escalate with "and it gets worse..." or "but here's the crazy part..."
-3. CLIMAX (20-40 seconds): The most mind-blowing facts and consequences.
-4. TWIST/PAYOFF (40-55 seconds): Something unexpected they didn't see coming.
-5. LOOP HOOK (last 3 seconds): End with something that makes them want to rewatch or comment.
+1. HOOK (0-3 seconds): Start with the most shocking, visual part. No introduction. No "what if". Just DROP them into the action. Example: "The ground splits open. Buildings collapse like dominoes."
+2. CONTEXT (3-8 seconds): NOW tell them what's happening. "This is what happens if [topic]."
+3. BUILD-UP (8-25 seconds): Escalate with "and it gets worse..." or "but here's the crazy part..." Each fact more shocking than the last.
+4. CLIMAX (25-45 seconds): The most mind-blowing consequences. Peak emotional intensity.
+5. TWIST (45-55 seconds): Something unexpected they NEVER saw coming. Flip their expectation.
+6. LOOP HOOK (last 2-3 seconds): End with an open question or shocking statement that makes them REWATCH or COMMENT. Never say "like and subscribe."
 
 RETENTION TRICKS:
-- Never say "in this video" — just START with the content.
-- Use "you" language: "Imagine YOU are standing there when..."
-- Add emotional triggers: fear, curiosity, amazement.
-- End sentences mid-thought at scene transitions to create curiosity gaps.
+- Never say "in this video" — just START.
+- Create CURIOSITY GAPS: "But the worst part? That's not even the scariest thing."
+- Use PATTERN INTERRUPTS: change topic direction every 5-8 seconds.
+- End sentences mid-thought at scene transitions.
+- Use numbers and specifics: "in just 7 seconds" not "very quickly."
 
-Return ONLY the raw narration text. No labels, no timestamps, no formatting.`
+OUTPUT: Return ONLY the raw narration text. No labels, no timestamps, no scene markers, no formatting. Just the words that will be spoken.`
           },
           {
             role: "user",
-            content: `Topic: ${input.topic}`
+            content: `Write a viral 45-60 second narration for: ${input.topic}`
           }
         ],
         max_completion_tokens: 8192,
@@ -77,7 +84,7 @@ Return ONLY the raw narration text. No labels, no timestamps, no formatting.`
         messages: [
           {
             role: "system",
-            content: "Create a viral YouTube Shorts / TikTok title. Make it 3-7 words, use curiosity and drama. No quotes. Examples: 'What If You Stopped Sleeping', 'Earth Without The Moon'. Make people NEED to click."
+            content: "Create a viral YouTube Shorts / TikTok title. Make it 3-7 words. Use curiosity and drama. No quotes or punctuation except '?'. Examples: 'What If You Stopped Sleeping', 'Earth Without The Moon', 'Don't Look At The Sun'. Make people NEED to click."
           },
           {
             role: "user",
@@ -158,36 +165,59 @@ Return ONLY the raw narration text. No labels, no timestamps, no formatting.`
         messages: [
           {
             role: "system",
-            content: `You are a viral TikTok/YouTube Shorts storyboard artist for "What Happens If" content.
+            content: `You are a Hollywood storyboard artist creating visuals for viral TikTok/YouTube Shorts "What Happens If" content.
 
-Break the narration into 5-8 cinematic scenes optimized for MAXIMUM RETENTION on short-form video.
+Break the narration into 6-8 cinematic scenes with DYNAMIC PACING for maximum retention.
 
 For each scene provide:
-1. "imagePrompt" — Ultra-detailed cinematic image description. Think Hollywood blockbuster frames. Include: dramatic lighting, specific camera angle (close-up, aerial, wide shot), vivid colors, atmosphere, emotion. Always specify "vertical 9:16 aspect ratio". Make each image feel like a movie poster.
 
-2. "textOverlay" — TikTok-style bold text, 2-5 words ONLY. Use CAPS for emphasis. These appear as centered subtitles. Keep them short and punchy. Examples: "IT GETS WORSE", "But then...", "YOU WON'T BELIEVE THIS"
+1. "imagePrompt" — Create a CINEMATIC MASTERPIECE description. Be extremely specific about:
+   - CAMERA: "extreme close-up", "drone aerial shot", "Dutch angle", "low-angle hero shot", "bird's eye view", "tracking shot perspective", "macro lens detail"
+   - LIGHTING: "golden hour rim lighting", "volumetric god rays through dust", "neon-lit cyberpunk glow", "chiaroscuro dramatic shadows", "bioluminescent glow", "lightning flash illumination"
+   - COLOR GRADING: "teal and orange color grade", "desaturated cold blue tones", "warm amber highlights with deep shadows", "high contrast noir"
+   - DEPTH: "shallow depth of field with bokeh", "tilt-shift miniature effect", "vast depth with atmospheric haze"
+   - EMOTION: describe the feeling — terror, awe, wonder, dread, hope
+   - COMPOSITION: "rule of thirds", "leading lines toward horizon", "symmetrical framing", "negative space for drama"
+   - Always end with "photorealistic, 8K quality, vertical 9:16 aspect ratio"
 
-3. "narration" — The exact words spoken during this scene. Distribute the ENTIRE script across scenes evenly. Use simple, everyday words.
+2. "textOverlay" — Viral TikTok-style bold text overlay, 2-5 words ONLY. Use ALL CAPS for emphasis. These appear at the top of screen. Examples: "IT GETS WORSE", "But then...", "YOU WON'T BELIEVE THIS", "Wait for it...", "THE SCARY PART"
 
-4. "subtitleChunks" — Break the narration into short phrase chunks (3-6 words each) for animated subtitles. Each chunk appears one at a time, TikTok style. Example: ["What if the sun", "just disappeared", "right now?"]
+3. "narration" — The exact spoken words for this scene. Distribute the ENTIRE script across scenes.
 
-PACING RULES:
-- Scene 1: HOOK — most shocking visual + question (2-3 seconds of narration)
-- Scenes 2-3: BUILD — escalating consequences (5-7 seconds each)
-- Scenes 4-6: CLIMAX — most dramatic visuals (5-7 seconds each)
-- Last scene: TWIST + LOOP — surprising conclusion that makes viewers rewatch
+4. "subtitleChunks" — Break narration into short phrases (2-5 words each) for word-by-word animated subtitles. Each chunk appears one at a time, TikTok style. Make chunks natural speech breaks. Example: ["The ground", "splits open", "Buildings collapse", "like dominoes"]
+
+5. "pacingType" — One of: "hook" | "build" | "climax" | "twist" | "loop"
+   This controls scene duration:
+   - "hook": 2-3 seconds of narration (SHORT, punchy, immediate)
+   - "build": 5-7 seconds (escalating tension)
+   - "climax": 6-8 seconds (peak drama, most detail)
+   - "twist": 4-6 seconds (unexpected reveal)
+   - "loop": 2-3 seconds (makes viewer rewatch)
+
+SCENE FLOW:
+- Scene 1: MUST be "hook" — most shocking visual, shortest narration
+- Scenes 2-3: "build" — escalating consequences
+- Scenes 4-6: "climax" — most dramatic visuals, longest narration
+- Scene 7: "twist" — unexpected turn
+- Last scene: "loop" — open question or callback to hook
+
+IMAGE STYLE CONSISTENCY:
+- Maintain consistent color grading across all scenes
+- Each scene should feel like it's from the same movie
+- Alternate between wide establishing shots and intimate close-ups
+- Scene 1 should be the most visually STRIKING (this is the thumbnail)
 
 Return ONLY valid JSON array.`
           },
           {
             role: "user",
-            content: `Break this into cinematic scenes with subtitles:\n\n${script.content}`
+            content: `Create cinematic storyboard for this narration:\n\n${script.content}`
           }
         ],
         max_completion_tokens: 8192,
       });
 
-      let scenesData: Array<{ imagePrompt: string; textOverlay: string; narration: string; subtitleChunks?: string[] }> = [];
+      let scenesData: Array<{ imagePrompt: string; textOverlay: string; narration: string; subtitleChunks?: string[]; pacingType?: string }> = [];
       try {
         const rawContent = sceneBreakdown.choices[0]?.message?.content || "[]";
         const jsonMatch = rawContent.match(/\[[\s\S]*\]/);
@@ -212,7 +242,7 @@ Return ONLY valid JSON array.`
         try {
           const imageResponse = await openai.images.generate({
             model: "gpt-image-1",
-            prompt: `${scene.imagePrompt}. Style: ultra-cinematic, dramatic lighting, Hollywood production quality, photorealistic, moody atmosphere, vertical 9:16 YouTube Shorts format, 4K quality`,
+            prompt: `${scene.imagePrompt}. Photorealistic cinematic still frame, dramatic volumetric lighting, film grain texture, shallow depth of field, Hollywood blockbuster production quality, moody atmospheric haze, vertical 9:16 format, 8K resolution quality, color graded like a Christopher Nolan film`,
             size: "1024x1536",
           });
 
@@ -220,10 +250,12 @@ Return ONLY valid JSON array.`
 
           res.write(`data: ${JSON.stringify({ type: "progress", current: i * 2 + 2, total: totalSteps, message: `Generating scene ${i + 1} narration...` })}\n\n`);
 
+          const narrationWithDirection = addVoiceDirection(scene.narration, scene.pacingType || "build");
+
           let audioBase64 = "";
           try {
             const audioBuffer = await textToSpeech(
-              scene.narration,
+              narrationWithDirection,
               "nova",
               "mp3"
             );
@@ -274,7 +306,7 @@ Return ONLY valid JSON array.`
         await storage.createScript({
           title: "What If Earth Stopped Spinning",
           topic: "What happens if the Earth suddenly stopped rotating",
-          content: "What if the Earth just stopped spinning? Right now. This very second. Everything not attached to the ground keeps moving. At a thousand miles per hour. The oceans surge across entire continents. Walls of water hundreds of feet tall. The air itself becomes a weapon. A hypersonic wind strips everything clean. But here's the scary part. One side of Earth gets locked in permanent sunlight. The other side? Frozen darkness. Forever. The magnetic field collapses. Solar radiation pours in. Nothing survives. That simple spin you never even think about? It's the only thing keeping you alive right now.",
+          content: "The ground shakes. Buildings lean. Every ocean on Earth surges forward at a thousand miles per hour. This is what happens if the Earth... just stopped spinning. Right now. This very second. Everything not bolted down keeps moving. The air itself becomes a weapon. A hypersonic wind strips everything clean. But here's the scary part. One side of Earth gets locked in permanent sunlight. Temperatures hit 150 degrees. The other side? Frozen darkness. Forever. The magnetic field collapses. Solar radiation pours in. Nothing survives outdoors. That simple spin you never even think about? It's the only thing keeping you alive... right now.",
           bgMusic: "dramatic",
         });
       }
@@ -286,4 +318,21 @@ Return ONLY valid JSON array.`
   seedDatabase();
 
   return httpServer;
+}
+
+function addVoiceDirection(narration: string, pacingType: string): string {
+  switch (pacingType) {
+    case "hook":
+      return `[Speaking with intense energy and urgency, like breaking news] ${narration}`;
+    case "build":
+      return `[Speaking with growing excitement and curiosity, building tension with each sentence, slightly faster pace] ${narration}`;
+    case "climax":
+      return `[Speaking with peak dramatic intensity, emphasizing key words strongly, voice full of awe and amazement] ${narration}`;
+    case "twist":
+      return `[Speaking with a dramatic pause at the start, then revealing with genuine surprise and wonder, slower pace] ${narration}`;
+    case "loop":
+      return `[Speaking with a mysterious, thought-provoking tone that lingers, trailing off slightly at the end] ${narration}`;
+    default:
+      return `[Speaking with excitement and curiosity, like a passionate storyteller] ${narration}`;
+  }
 }

@@ -62,15 +62,235 @@ function parseSubtitleChunks(scene: Scene): string[] {
   return chunks.length > 0 ? chunks : [scene.textOverlay];
 }
 
-function drawSubtitle(ctx: CanvasRenderingContext2D, text: string, canvas: { width: number; height: number }, alpha: number) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
+const CROSSFADE_DURATION = 0.08;
+const TITLE_CARD_DURATION = 3000;
 
-  const fontSize = Math.floor(canvas.width * 0.065);
+function drawWordHighlightSubtitle(
+  ctx: CanvasRenderingContext2D,
+  chunks: string[],
+  chunkIndex: number,
+  chunkProgress: number,
+  canvas: { width: number; height: number },
+  globalAlpha: number
+) {
+  ctx.save();
+  ctx.globalAlpha = globalAlpha;
+
+  const currentChunk = chunks[chunkIndex];
+  const words = currentChunk.split(" ");
+  const fontSize = Math.floor(canvas.width * 0.068);
   ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
   ctx.textAlign = "center";
 
   const maxWidth = canvas.width * 0.88;
+  const lines: { words: string[]; startIdx: number }[] = [];
+  let currentLine: string[] = [];
+  let lineStartIdx = 0;
+  let wordIdx = 0;
+
+  for (const word of words) {
+    const testLine = [...currentLine, word].join(" ");
+    if (ctx.measureText(testLine).width > maxWidth && currentLine.length > 0) {
+      lines.push({ words: [...currentLine], startIdx: lineStartIdx });
+      currentLine = [word];
+      lineStartIdx = wordIdx;
+    } else {
+      currentLine.push(word);
+    }
+    wordIdx++;
+  }
+  if (currentLine.length > 0) {
+    lines.push({ words: currentLine, startIdx: lineStartIdx });
+  }
+
+  const totalWords = words.length;
+  const activeWordIdx = Math.min(Math.floor(chunkProgress * totalWords), totalWords - 1);
+
+  const lineHeight = fontSize * 1.4;
+  const totalHeight = lines.length * lineHeight;
+  const baseY = canvas.height * 0.78 - totalHeight / 2;
+
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    const lineText = line.words.join(" ");
+    const y = baseY + li * lineHeight;
+    const padding = 18;
+    const lineWidth = ctx.measureText(lineText).width;
+
+    ctx.fillStyle = "rgba(0,0,0,0.75)";
+    const rx = canvas.width / 2 - lineWidth / 2 - padding;
+    const ry = y - fontSize * 0.82;
+    const rw = lineWidth + padding * 2;
+    const rh = fontSize * 1.25;
+    const radius = 10;
+    ctx.beginPath();
+    ctx.moveTo(rx + radius, ry);
+    ctx.lineTo(rx + rw - radius, ry);
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + radius);
+    ctx.lineTo(rx + rw, ry + rh - radius);
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - radius, ry + rh);
+    ctx.lineTo(rx + radius, ry + rh);
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - radius);
+    ctx.lineTo(rx, ry + radius);
+    ctx.quadraticCurveTo(rx, ry, rx + radius, ry);
+    ctx.fill();
+
+    let xPos = canvas.width / 2 - lineWidth / 2;
+    for (let wi = 0; wi < line.words.length; wi++) {
+      const globalWordIdx = line.startIdx + wi;
+      const word = line.words[wi];
+      const wordWidth = ctx.measureText(word).width;
+      const spaceWidth = ctx.measureText(" ").width;
+
+      if (globalWordIdx <= activeWordIdx) {
+        ctx.shadowColor = "rgba(139, 92, 246, 0.8)";
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = "#ffffff";
+      } else {
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+      }
+
+      ctx.textAlign = "left";
+      ctx.fillText(word, xPos, y);
+      xPos += wordWidth + spaceWidth;
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawTitleCard(ctx: CanvasRenderingContext2D, title: string, canvas: { width: number; height: number }, progress: number) {
+  ctx.save();
+
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const gradient = ctx.createRadialGradient(
+    canvas.width / 2, canvas.height / 2, 0,
+    canvas.width / 2, canvas.height / 2, canvas.width * 0.8
+  );
+  gradient.addColorStop(0, "rgba(139, 92, 246, 0.15)");
+  gradient.addColorStop(0.5, "rgba(99, 102, 241, 0.08)");
+  gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const fadeIn = Math.min(progress / 0.2, 1);
+  const fadeOut = progress > 0.75 ? Math.max(0, 1 - (progress - 0.75) / 0.25) : 1;
+  const alpha = fadeIn * fadeOut;
+  const scaleAnim = 0.9 + 0.1 * fadeIn;
+
+  ctx.globalAlpha = alpha;
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(scaleAnim, scaleAnim);
+
+  const fontSize = Math.floor(canvas.width * 0.085);
+  ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+  ctx.textAlign = "center";
+
+  const maxWidth = canvas.width * 0.8;
+  const words = title.split(" ");
+  const lines: string[] = [];
+  let currentLine = "";
+  for (const word of words) {
+    const testLine = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(testLine).width > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = testLine;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+
+  const lineHeight = fontSize * 1.3;
+  const totalHeight = lines.length * lineHeight;
+  const startY = -totalHeight / 2 + fontSize * 0.3;
+
+  ctx.shadowColor = "rgba(139, 92, 246, 0.6)";
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = "#ffffff";
+
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], 0, startY + i * lineHeight);
+  }
+
+  ctx.shadowBlur = 0;
+  const tagFontSize = Math.floor(canvas.width * 0.035);
+  ctx.font = `600 ${tagFontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillStyle = "rgba(139, 92, 246, 0.9)";
+  ctx.fillText("WHAT HAPPENS IF", 0, startY - lineHeight * 0.8);
+
+  const barY = startY + lines.length * lineHeight + lineHeight * 0.3;
+  const barWidth = canvas.width * 0.3 * fadeIn;
+  ctx.fillStyle = "rgba(139, 92, 246, 0.5)";
+  ctx.fillRect(-barWidth / 2, barY, barWidth, 3);
+
+  ctx.restore();
+}
+
+function drawImageOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  canvas: { width: number; height: number },
+  kb: KenBurnsConfig,
+  progress: number,
+  opacity: number = 1
+) {
+  const eased = progress < 0.5 ? 2 * progress * progress : -1 + (4 - 2 * progress) * progress;
+  const scale = kb.startScale + (kb.endScale - kb.startScale) * eased;
+  const panX = (kb.startX + (kb.endX - kb.startX) * eased) * canvas.width;
+  const panY = (kb.startY + (kb.endY - kb.startY) * eased) * canvas.height;
+
+  const imgAspect = img.width / img.height;
+  const canvasAspect = canvas.width / canvas.height;
+  let drawW: number, drawH: number, drawX: number, drawY: number;
+
+  if (imgAspect > canvasAspect) {
+    drawH = canvas.height * scale;
+    drawW = drawH * imgAspect;
+  } else {
+    drawW = canvas.width * scale;
+    drawH = drawW / imgAspect;
+  }
+  drawX = (canvas.width - drawW) / 2 + panX;
+  drawY = (canvas.height - drawH) / 2 + panY;
+
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  ctx.restore();
+}
+
+function drawOverlayGradient(ctx: CanvasRenderingContext2D, canvas: { width: number; height: number }) {
+  const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, "rgba(0,0,0,0.4)");
+  gradient.addColorStop(0.25, "rgba(0,0,0,0.05)");
+  gradient.addColorStop(0.5, "rgba(0,0,0,0.08)");
+  gradient.addColorStop(0.7, "rgba(0,0,0,0.15)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.85)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawTextOverlay(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  canvas: { width: number; height: number },
+  progress: number
+) {
+  const textProgress = Math.max(0, Math.min(1, (progress - 0.02) / 0.15));
+  const textFade = progress > 0.88 ? Math.max(0, 1 - (progress - 0.88) / 0.12) : textProgress;
+
+  ctx.save();
+  ctx.globalAlpha = textFade;
+
+  const fontSize = Math.floor(canvas.width * 0.045);
+  ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
+
+  const maxWidth = canvas.width * 0.85;
   const words = text.split(" ");
   const lines: string[] = [];
   let currentLine = "";
@@ -85,44 +305,28 @@ function drawSubtitle(ctx: CanvasRenderingContext2D, text: string, canvas: { wid
   }
   if (currentLine) lines.push(currentLine);
 
-  const lineHeight = fontSize * 1.35;
-  const totalHeight = lines.length * lineHeight;
-  const baseY = canvas.height * 0.78 - totalHeight / 2;
+  const lineHeight = fontSize * 1.3;
+  const textY = canvas.height * 0.11;
+  const yOffset = (1 - textProgress) * 15;
 
-  for (let i = 0; i < lines.length; i++) {
-    const y = baseY + i * lineHeight;
-    const padding = 16;
-    const textWidth = ctx.measureText(lines[i]).width;
+  ctx.textAlign = "center";
+  for (let li = 0; li < lines.length; li++) {
+    const y = textY + li * lineHeight + yOffset;
 
-    ctx.fillStyle = "rgba(0,0,0,0.7)";
-    const rx = canvas.width / 2 - textWidth / 2 - padding;
-    const ry = y - fontSize * 0.8;
-    const rw = textWidth + padding * 2;
-    const rh = fontSize * 1.2;
-    const radius = 8;
-    ctx.beginPath();
-    ctx.moveTo(rx + radius, ry);
-    ctx.lineTo(rx + rw - radius, ry);
-    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + radius);
-    ctx.lineTo(rx + rw, ry + rh - radius);
-    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - radius, ry + rh);
-    ctx.lineTo(rx + radius, ry + rh);
-    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - radius);
-    ctx.lineTo(rx, ry + radius);
-    ctx.quadraticCurveTo(rx, ry, rx + radius, ry);
-    ctx.fill();
+    ctx.shadowColor = "rgba(0,0,0,0.95)";
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.lineWidth = 4;
+    ctx.strokeText(lines[li], canvas.width / 2, y);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = "rgba(0,0,0,0.5)";
-    ctx.shadowBlur = 4;
-    ctx.fillText(lines[i], canvas.width / 2, y);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText(lines[li], canvas.width / 2, y);
   }
-
   ctx.restore();
 }
 
 export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }: VideoPlayerProps) {
-  const [currentScene, setCurrentScene] = useState(0);
+  const [currentScene, setCurrentScene] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -213,6 +417,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
   }, [scenes]);
 
   const getSceneDuration = useCallback((index: number) => {
+    if (index === -1) return TITLE_CARD_DURATION;
     return sceneDurationRef.current[index] || defaultSceneDuration;
   }, []);
 
@@ -220,43 +425,37 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    if (sceneIndex === -1) {
+      drawTitleCard(ctx, title, canvas, progress01);
+      return;
+    }
+
     const img = imagesRef.current[sceneIndex];
     if (!img) return;
 
     const kb = kenBurnsRef.current[sceneIndex] || { startScale: 1, endScale: 1.2, startX: 0, startY: 0, endX: 0, endY: 0 };
     const t = Math.min(progress01, 1);
-    const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-
-    const scale = kb.startScale + (kb.endScale - kb.startScale) * eased;
-    const panX = (kb.startX + (kb.endX - kb.startX) * eased) * canvas.width;
-    const panY = (kb.startY + (kb.endY - kb.startY) * eased) * canvas.height;
 
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const imgAspect = img.width / img.height;
-    const canvasAspect = canvas.width / canvas.height;
-    let drawW: number, drawH: number, drawX: number, drawY: number;
+    const crossfadeIn = t < CROSSFADE_DURATION ? t / CROSSFADE_DURATION : 1;
 
-    if (imgAspect > canvasAspect) {
-      drawH = canvas.height * scale;
-      drawW = drawH * imgAspect;
-    } else {
-      drawW = canvas.width * scale;
-      drawH = drawW / imgAspect;
+    if (crossfadeIn < 1 && sceneIndex > 0) {
+      const prevImg = imagesRef.current[sceneIndex - 1];
+      const prevKb = kenBurnsRef.current[sceneIndex - 1];
+      if (prevImg && prevKb) {
+        drawImageOnCanvas(ctx, prevImg, canvas, prevKb, 1, 1 - crossfadeIn);
+        drawOverlayGradient(ctx);
+      }
     }
-    drawX = (canvas.width - drawW) / 2 + panX;
-    drawY = (canvas.height - drawH) / 2 + panY;
+    if (crossfadeIn < 1 && sceneIndex === 0) {
+      drawTitleCard(ctx, title, canvas, 1);
+      ctx.globalAlpha = crossfadeIn;
+    }
 
-    ctx.drawImage(img, drawX, drawY, drawW, drawH);
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    gradient.addColorStop(0, "rgba(0,0,0,0.35)");
-    gradient.addColorStop(0.3, "rgba(0,0,0,0.05)");
-    gradient.addColorStop(0.55, "rgba(0,0,0,0.1)");
-    gradient.addColorStop(1, "rgba(0,0,0,0.8)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawImageOnCanvas(ctx, img, canvas, kb, t, crossfadeIn);
+    drawOverlayGradient(ctx);
 
     const chunks = subtitleChunksRef.current[sceneIndex] || [];
     if (chunks.length > 0) {
@@ -265,57 +464,20 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
       const chunkProgress = (t - currentChunkIndex * chunkDuration) / chunkDuration;
 
       let alpha = 1;
-      if (chunkProgress < 0.1) alpha = chunkProgress / 0.1;
-      if (chunkProgress > 0.9) alpha = (1 - chunkProgress) / 0.1;
+      if (chunkProgress < 0.08) alpha = chunkProgress / 0.08;
+      if (chunkProgress > 0.92) alpha = (1 - chunkProgress) / 0.08;
       if (t < 0.03) alpha *= t / 0.03;
       if (t > 0.95) alpha *= (1 - t) / 0.05;
 
-      drawSubtitle(ctx, chunks[currentChunkIndex], canvas, Math.max(0, alpha));
+      drawWordHighlightSubtitle(ctx, chunks, currentChunkIndex, chunkProgress, canvas, Math.max(0, alpha));
     }
 
-    const scene = scenes[sceneIndex];
-    if (scene) {
-      const textProgress = Math.max(0, Math.min(1, (t - 0.02) / 0.15));
-      const textFade = t > 0.88 ? Math.max(0, 1 - (t - 0.88) / 0.12) : textProgress;
-
-      ctx.save();
-      ctx.globalAlpha = textFade;
-
-      const fontSize = Math.floor(canvas.width * 0.048);
-      ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", "Inter", system-ui, sans-serif`;
-
-      const maxWidth = canvas.width * 0.85;
-      const words = scene.textOverlay.split(" ");
-      const lines: string[] = [];
-      let currentLine = "";
-      for (const word of words) {
-        const testLine = currentLine ? `${currentLine} ${word}` : word;
-        if (ctx.measureText(testLine).width > maxWidth && currentLine) {
-          lines.push(currentLine);
-          currentLine = word;
-        } else {
-          currentLine = testLine;
-        }
-      }
-      if (currentLine) lines.push(currentLine);
-
-      const lineHeight = fontSize * 1.3;
-      const textY = canvas.height * 0.12;
-      const yOffset = (1 - textProgress) * 20;
-
-      for (let li = 0; li < lines.length; li++) {
-        const y = textY + li * lineHeight + yOffset;
-        ctx.shadowColor = "rgba(0,0,0,0.9)";
-        ctx.shadowBlur = 10;
-        ctx.fillStyle = "rgba(255,255,255,0.7)";
-        ctx.textAlign = "center";
-        ctx.fillText(lines[li], canvas.width / 2, y);
-      }
-      ctx.restore();
+    if (scenes[sceneIndex]) {
+      drawTextOverlay(ctx, scenes[sceneIndex].textOverlay, canvas, t);
     }
 
     ctx.restore();
-  }, [scenes]);
+  }, [scenes, title]);
 
   const renderLoop = useCallback(() => {
     if (!canvasRef.current || !isPlaying) return;
@@ -333,6 +495,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
       if (next >= scenes.length) {
         setIsPlaying(false);
         setIsFinished(true);
+        setCurrentScene(scenes.length - 1);
         return;
       }
       setCurrentScene(next);
@@ -355,7 +518,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
   useEffect(() => {
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
 
-    if (isPlaying && scenes[currentScene]?.audioData && !isMuted) {
+    if (isPlaying && currentScene >= 0 && scenes[currentScene]?.audioData && !isMuted) {
       const audio = new Audio(`data:audio/mp3;base64,${scenes[currentScene].audioData}`);
       audio.volume = 1;
       const resumeTime = audioElapsedOnPause.current / 1000;
@@ -395,7 +558,9 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
 
   useEffect(() => {
     if (imagesLoaded && canvasRef.current && !isPlaying) {
-      drawSceneFrame(currentScene, pausedAtRef.current > 0 ? Math.min(pausedAtRef.current / getSceneDuration(currentScene), 1) : 0.5, canvasRef.current);
+      const displayScene = currentScene === -1 ? -1 : currentScene;
+      const prog = pausedAtRef.current > 0 ? Math.min(pausedAtRef.current / getSceneDuration(displayScene), 1) : (displayScene === -1 ? 0.5 : 0.5);
+      drawSceneFrame(displayScene, prog, canvasRef.current);
     }
   }, [imagesLoaded, currentScene, drawSceneFrame, isPlaying, getSceneDuration]);
 
@@ -412,7 +577,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
 
   const togglePlay = () => {
     if (isFinished) {
-      goToScene(0);
+      goToScene(-1);
       setIsPlaying(true);
       sceneStartRef.current = performance.now();
       return;
@@ -438,7 +603,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
     }
   };
   const prevScene = () => {
-    if (currentScene > 0) {
+    if (currentScene > -1) {
       goToScene(currentScene - 1);
       if (isPlaying) sceneStartRef.current = performance.now();
     }
@@ -548,8 +713,21 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
 
       mediaRecorder.start(100);
 
-      for (let si = 0; si < scenes.length; si++) {
-        setExportProgress(((si) / scenes.length) * 100);
+      const titleStart = performance.now();
+      await new Promise<void>((resolve) => {
+        const frame = () => {
+          const elapsed = performance.now() - titleStart;
+          const prog = Math.min(elapsed / TITLE_CARD_DURATION, 1);
+          drawTitleCard(exportCtx, title, exportCanvas, prog);
+          if (prog < 1) requestAnimationFrame(frame);
+          else resolve();
+        };
+        requestAnimationFrame(frame);
+      });
+
+      const totalScenes = scenes.length;
+      for (let si = 0; si < totalScenes; si++) {
+        setExportProgress(((si) / totalScenes) * 100);
         const scene = scenes[si];
         const duration = getSceneDuration(si);
 
@@ -576,71 +754,41 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
             const elapsed = performance.now() - startTime;
             const prog = Math.min(elapsed / duration, 1);
 
-            const img = imagesRef.current[si];
-            if (img && exportCtx) {
-              exportCtx.clearRect(0, 0, exportCanvas.width, exportCanvas.height);
-              const kb = kenBurnsRef.current[si] || { startScale: 1, endScale: 1.2, startX: 0, startY: 0, endX: 0, endY: 0 };
-              const eased = prog < 0.5 ? 2 * prog * prog : -1 + (4 - 2 * prog) * prog;
-              const scale = kb.startScale + (kb.endScale - kb.startScale) * eased;
-              const panX = (kb.startX + (kb.endX - kb.startX) * eased) * exportCanvas.width;
-              const panY = (kb.startY + (kb.endY - kb.startY) * eased) * exportCanvas.height;
+            exportCtx.clearRect(0, 0, exportCanvas.width, exportCanvas.height);
 
-              const imgAspect = img.width / img.height;
-              const canvasAspect = exportCanvas.width / exportCanvas.height;
-              let drawW: number, drawH: number, drawX: number, drawY: number;
-              if (imgAspect > canvasAspect) { drawH = exportCanvas.height * scale; drawW = drawH * imgAspect; }
-              else { drawW = exportCanvas.width * scale; drawH = drawW / imgAspect; }
-              drawX = (exportCanvas.width - drawW) / 2 + panX;
-              drawY = (exportCanvas.height - drawH) / 2 + panY;
-              exportCtx.drawImage(img, drawX, drawY, drawW, drawH);
-
-              const gradient = exportCtx.createLinearGradient(0, 0, 0, exportCanvas.height);
-              gradient.addColorStop(0, "rgba(0,0,0,0.35)");
-              gradient.addColorStop(0.3, "rgba(0,0,0,0.05)");
-              gradient.addColorStop(0.55, "rgba(0,0,0,0.1)");
-              gradient.addColorStop(1, "rgba(0,0,0,0.8)");
-              exportCtx.fillStyle = gradient;
-              exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
-
-              if (sceneSubChunks.length > 0) {
-                const chunkDuration = 1 / sceneSubChunks.length;
-                const ci = Math.min(Math.floor(prog / chunkDuration), sceneSubChunks.length - 1);
-                const cp = (prog - ci * chunkDuration) / chunkDuration;
-                let alpha = 1;
-                if (cp < 0.1) alpha = cp / 0.1;
-                if (cp > 0.9) alpha = (1 - cp) / 0.1;
-                if (prog < 0.03) alpha *= prog / 0.03;
-                if (prog > 0.95) alpha *= (1 - prog) / 0.05;
-                drawSubtitle(exportCtx, sceneSubChunks[ci], exportCanvas, Math.max(0, alpha));
+            const crossfadeIn = prog < CROSSFADE_DURATION ? prog / CROSSFADE_DURATION : 1;
+            if (crossfadeIn < 1 && si > 0) {
+              const prevImg = imagesRef.current[si - 1];
+              const prevKb = kenBurnsRef.current[si - 1];
+              if (prevImg && prevKb) {
+                drawImageOnCanvas(exportCtx, prevImg, exportCanvas, prevKb, 1, 1 - crossfadeIn);
+                drawOverlayGradient(exportCtx);
               }
-
-              const textProg = Math.max(0, Math.min(1, (prog - 0.02) / 0.15));
-              const textFade = prog > 0.88 ? Math.max(0, 1 - (prog - 0.88) / 0.12) : textProg;
-              exportCtx.save();
-              exportCtx.globalAlpha = textFade;
-              const fontSize = Math.floor(exportCanvas.width * 0.048);
-              exportCtx.font = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-              exportCtx.shadowColor = "rgba(0,0,0,0.9)";
-              exportCtx.shadowBlur = 10;
-              exportCtx.fillStyle = "rgba(255,255,255,0.7)";
-              exportCtx.textAlign = "center";
-              const maxWidth = exportCanvas.width * 0.85;
-              const words = scene.textOverlay.split(" ");
-              const lines: string[] = [];
-              let currentLine = "";
-              for (const word of words) {
-                const testLine = currentLine ? `${currentLine} ${word}` : word;
-                if (exportCtx.measureText(testLine).width > maxWidth && currentLine) { lines.push(currentLine); currentLine = word; }
-                else currentLine = testLine;
-              }
-              if (currentLine) lines.push(currentLine);
-              const lineHeight = fontSize * 1.3;
-              const textY = exportCanvas.height * 0.12;
-              for (let li = 0; li < lines.length; li++) {
-                exportCtx.fillText(lines[li], exportCanvas.width / 2, textY + li * lineHeight);
-              }
-              exportCtx.restore();
+            } else if (crossfadeIn < 1 && si === 0) {
+              drawTitleCard(exportCtx, title, exportCanvas, 1);
+              exportCtx.globalAlpha = crossfadeIn;
             }
+
+            const img = imagesRef.current[si];
+            const kb = kenBurnsRef.current[si] || { startScale: 1, endScale: 1.2, startX: 0, startY: 0, endX: 0, endY: 0 };
+            if (img) {
+              drawImageOnCanvas(exportCtx, img, exportCanvas, kb, prog, crossfadeIn);
+              drawOverlayGradient(exportCtx);
+            }
+
+            if (sceneSubChunks.length > 0) {
+              const chunkDuration = 1 / sceneSubChunks.length;
+              const ci = Math.min(Math.floor(prog / chunkDuration), sceneSubChunks.length - 1);
+              const cp = (prog - ci * chunkDuration) / chunkDuration;
+              let alpha = 1;
+              if (cp < 0.08) alpha = cp / 0.08;
+              if (cp > 0.92) alpha = (1 - cp) / 0.08;
+              if (prog < 0.03) alpha *= prog / 0.03;
+              if (prog > 0.95) alpha *= (1 - prog) / 0.05;
+              drawWordHighlightSubtitle(exportCtx, sceneSubChunks, ci, cp, exportCanvas, Math.max(0, alpha));
+            }
+
+            drawTextOverlay(exportCtx, scene.textOverlay, exportCanvas, prog);
 
             if (prog < 1) requestAnimationFrame(frame);
             else {
@@ -695,6 +843,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
   if (scenes.length === 0) return null;
 
   const isReady = imagesLoaded && durationsReady;
+  const displaySceneNum = currentScene >= 0 ? currentScene : 0;
 
   return (
     <div className="space-y-3">
@@ -736,17 +885,22 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
           </div>
           <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-black/70 backdrop-blur-sm">
             <div className="flex items-center gap-0.5">
-              <Button size="icon" variant="ghost" onClick={prevScene} disabled={currentScene === 0} className="text-white/70 hover:text-white h-7 w-7" data-testid="button-prev-scene">
+              <Button size="icon" variant="ghost" onClick={prevScene} disabled={currentScene <= -1} className="text-white/70 hover:text-white h-7 w-7" data-testid="button-prev-scene">
                 <SkipBack className="w-3.5 h-3.5" />
               </Button>
               <Button size="icon" variant="ghost" onClick={togglePlay} className="text-white hover:text-white h-7 w-7" data-testid="button-play-pause">
                 {isFinished ? <RotateCcw className="w-3.5 h-3.5" /> : isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               </Button>
-              <Button size="icon" variant="ghost" onClick={nextScene} disabled={currentScene === scenes.length - 1} className="text-white/70 hover:text-white h-7 w-7" data-testid="button-next-scene">
+              <Button size="icon" variant="ghost" onClick={nextScene} disabled={currentScene >= scenes.length - 1} className="text-white/70 hover:text-white h-7 w-7" data-testid="button-next-scene">
                 <SkipForward className="w-3.5 h-3.5" />
               </Button>
             </div>
-            <div className="flex gap-1">
+            <div className="flex gap-1 items-center">
+              <button
+                onClick={() => goToScene(-1)}
+                className={`w-2 h-2 rounded-full transition-colors ${currentScene === -1 ? "bg-primary" : "bg-white/20 hover:bg-white/40"}`}
+                data-testid="button-scene-dot-title"
+              />
               {scenes.map((_, i) => (
                 <button key={i} onClick={() => goToScene(i)} className={`w-1.5 h-1.5 rounded-full transition-colors ${i === currentScene ? "bg-primary" : i < currentScene ? "bg-white/50" : "bg-white/20 hover:bg-white/40"}`} data-testid={`button-scene-dot-${i}`} />
               ))}
