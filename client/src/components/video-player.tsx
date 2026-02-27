@@ -446,7 +446,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
       const prevKb = kenBurnsRef.current[sceneIndex - 1];
       if (prevImg && prevKb) {
         drawImageOnCanvas(ctx, prevImg, canvas, prevKb, 1, 1 - crossfadeIn);
-        drawOverlayGradient(ctx);
+        drawOverlayGradient(ctx, canvas);
       }
     }
     if (crossfadeIn < 1 && sceneIndex === 0) {
@@ -455,7 +455,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
     }
 
     drawImageOnCanvas(ctx, img, canvas, kb, t, crossfadeIn);
-    drawOverlayGradient(ctx);
+    drawOverlayGradient(ctx, canvas);
 
     const chunks = subtitleChunksRef.current[sceneIndex] || [];
     if (chunks.length > 0) {
@@ -762,7 +762,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
               const prevKb = kenBurnsRef.current[si - 1];
               if (prevImg && prevKb) {
                 drawImageOnCanvas(exportCtx, prevImg, exportCanvas, prevKb, 1, 1 - crossfadeIn);
-                drawOverlayGradient(exportCtx);
+                drawOverlayGradient(exportCtx, exportCanvas);
               }
             } else if (crossfadeIn < 1 && si === 0) {
               drawTitleCard(exportCtx, title, exportCanvas, 1);
@@ -773,7 +773,7 @@ export function VideoPlayer({ scenes, title, bgMusic = "none", customMusicUrl }:
             const kb = kenBurnsRef.current[si] || { startScale: 1, endScale: 1.2, startX: 0, startY: 0, endX: 0, endY: 0 };
             if (img) {
               drawImageOnCanvas(exportCtx, img, exportCanvas, kb, prog, crossfadeIn);
-              drawOverlayGradient(exportCtx);
+              drawOverlayGradient(exportCtx, exportCanvas);
             }
 
             if (sceneSubChunks.length > 0) {
