@@ -1,0 +1,6 @@
+numpy
+scipy
+pillow
+mido
+tinysoundfont
+colour-science
