@@ -1,5 +1,8 @@
+import warnings
 import numpy as np
-import colour
+
+warnings.filterwarnings('ignore', module='colour')  # optional-plot warnings only
+import colour  # noqa: E402
 
 NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 WHITE = np.array([0.3127, 0.3290])

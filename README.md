@@ -1,22 +1,42 @@
 # Zamelody Art-to-Music
 
 Turns a painting into music from its real colours, and makes a 4K vertical YouTube Short of it.
-`CLAUDE.md` has the full brief.
+`CLAUDE.md` has the full brief (the formula and the approved style).
 
-## Start with Claude Code
-1. Unzip this folder somewhere on your PC, for example `Documents\zamelody-art-to-music`.
-2. Open the Claude desktop app, go to the **Code** tab, and choose this folder.
-3. Paste this as your first message:
+## Start the app (Windows)
+1. Install **Python 3.12** from https://www.python.org/downloads/ and tick **"Add python.exe to PATH"**.
+2. Double-click **`Zamelody.bat`**.
+   The first time, it sets itself up (a few minutes, needs internet). After that it starts in seconds.
+3. The app opens in your browser. **Keep the black window open** while you work; close it to quit.
 
-   > Read CLAUDE.md. First set this project up on my Windows PC: install Python packages from
-   > requirements.txt, make sure ffmpeg works, and run `src/run_all.py test` to show me it works on
-   > The Scream. Then build the app described in CLAUDE.md, step by step, and test each step.
+ffmpeg (for audio and video) is installed with the app. If it is ever missing, the app tells you what to do.
 
-## Run the current pipeline yourself (optional)
+## Use it
+1. **Painting**: choose the image, type title, artist, year, museum. (Or open the example, *The Scream*.)
+   Use an image at least 1500 px wide; for small images, enlarge them first with Upscayl.
+2. **Mark the parts**: *+ Add part*, give it a name (Sky, Water, Face...), a role and an instrument,
+   then brush over it on the painting. On the right you see its colour and the notes the formula gives.
+   - **Keep only this colour** (🎯 Pick): for stars, a railing, flowers... brush roughly, then click the
+     colour to keep. Tick *Only what makes notes* to see exactly which pixels play.
+   - **Face / focal object**: set the ✦ accent point (e.g. the open mouth).
+   - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note.
+   - Parts with the same name become one track. Everything is saved automatically.
+3. **Preview**: 6 test frames, the preview music, and a report of what the formula did (about 15 s).
+4. **Export**: MIDI stems, WAV stems, preview mix, the 4K Short, `description.txt`, `report.txt`,
+   all in one folder per painting (`Zamelody Projects\<title>`). The video takes a few minutes.
+   When your own music is ready, *Put my music on the video* swaps the sound (seconds, no re-render).
+
+## A single .exe (optional)
+After running `Zamelody.bat` once, double-click `build_exe.bat`. It makes `dist\Zamelody\Zamelody.exe`:
+copy the whole `dist\Zamelody` folder to any Windows PC; no Python needed there.
+
+## Command line (optional)
 ```
 pip install -r requirements.txt
+pip install --no-deps tinysoundfont
 cd src
-python run_all.py test     (quick: 6 preview frames)
-python run_all.py          (full 4K video, about 6 minutes)
+python app.py                                   the app
+python run_all.py test                          The Scream: notes, audio, 6 preview frames
+python run_all.py                               The Scream: everything + the 4K video
+python run_all.py "..\Zamelody Projects\x\x.zamelody.json" [test]     any painting
 ```
-Results go to `output/the_scream/`. You also need ffmpeg installed.

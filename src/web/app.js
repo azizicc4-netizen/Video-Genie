@@ -1,0 +1,632 @@
+// Zamelody Art-to-Music: the page. Talks to app.py on this computer.
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const TINTS = ['#ff3d8b', '#2fd4ff', '#b7ff3b', '#ffae00', '#a873ff', '#ff6e40', '#3dffb5', '#fff23d',
+  '#ff3df5', '#5d8bff'];
+
+const S = {
+  meta: null, info: null, step: 1, parts: [], sel: -1, tool: 'brush', size: 60, zoom: 1,
+  W: 0, H: 0, undo: [], saveTimer: null, saving: false, statsTimer: null, polling: null,
+};
+
+// ------------------------------------------------------------------ helpers
+async function api(url, body, isForm) {
+  const opt = body === undefined ? {} : {
+    method: 'POST',
+    body: isForm ? body : JSON.stringify(body),
+    headers: isForm ? {} : { 'Content-Type': 'application/json' },
+  };
+  const r = await fetch(url, opt);
+  let j = null;
+  try { j = await r.json(); } catch (e) { /* not json */ }
+  if (!r.ok) throw new Error((j && j.error) || `Error ${r.status}`);
+  return j;
+}
+function toast(msg, isErr) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = isErr ? 'error' : '';
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.add('hidden'), isErr ? 7000 : 2500);
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hex = c => c ? '#' + c.map(v => v.toString(16).padStart(2, '0')).join('') : null;
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const fmtTime = s => s >= 60 ? `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s` : `${Math.round(s)} s`;
+
+// ------------------------------------------------------------------ steps
+function go(n) {
+  if (n > 1 && !S.info) { toast('Open a painting first.', true); n = 1; }
+  S.step = n;
+  $$('#steps button').forEach(b => b.classList.toggle('on', +b.dataset.step === n));
+  $$('.step').forEach(s => s.classList.add('hidden'));
+  $(`#step${n}`).classList.remove('hidden');
+  if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
+  if (n !== 2) flushSave();
+}
+$$('#steps button').forEach(b => b.onclick = () => go(+b.dataset.step));
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(+g.dataset.go); });
+
+// ------------------------------------------------------------------ step 1
+async function refresh() {
+  const st = await api('/api/state');
+  S.meta = st;
+  $('#banner').classList.toggle('hidden', st.ffmpeg);
+  $('#banner').textContent = st.ffmpeg ? '' : st.ffmpeg_help;
+  $('#projectsDir').textContent = 'Saved in: ' + st.projects_dir;
+  const box = $('#projects');
+  box.innerHTML = st.projects.length ? '' : '<p class="muted">None yet.</p>';
+  for (const p of st.projects) {
+    const d = document.createElement('div');
+    d.className = 'proj';
+    d.innerHTML = `<img loading="lazy" src="/api/thumb/${encodeURIComponent(p.folder)}" alt="">
+      <div><b>${esc(p.title)}</b><small>${esc(p.artist)} ${esc(p.year)}</small>
+      <small>${p.parts} parts${p.video ? ' · ✓ video' : ''}</small></div>`;
+    d.onclick = () => openProject(api('/api/open', { folder: p.folder }));
+    box.appendChild(d);
+  }
+  if (st.project && !S.info) setInfo(st.project);
+  if (st.job && st.job.running) resumeJob(st.job);
+  return st;
+}
+
+function setInfo(info) {
+  S.info = info;
+  S.W = info.W; S.H = info.H;
+  const d = info.data;
+  $('#current').textContent = `${d.title}${d.artist ? ' · ' + d.artist : ''}`;
+  $('#detailsCard').classList.remove('hidden');
+  $('#detailsThumb').src = '/api/image?' + Date.now();
+  const f = $('#detailsForm');
+  for (const k of ['title', 'artist', 'year', 'museum', 'emoji']) f.elements[k].value = d[k] || '';
+  showWarnings(info.warnings);
+}
+function showWarnings(ws) {
+  $('#detailsWarn').innerHTML = (ws || []).filter(w => !w.startsWith('No parts'))
+    .map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+}
+
+async function openProject(promise) {
+  try {
+    await flushSave();
+    const info = await promise;
+    S.parts = []; S.sel = -1; S.undo = [];
+    $('#layers').innerHTML = '';
+    $('#previewOut').classList.add('hidden');
+    $('#exportOut').classList.add('hidden');
+    $('#previewStatus').textContent = '';
+    $('#exportStatus').textContent = '';
+    setInfo(info);
+    refresh();
+    if (info.has_video) showExport({ video: 'short_4k.mp4', description: info.description });
+    else $('#desc').value = info.description || '';
+    go(info.data.parts.length ? 2 : 1);
+    if (!info.data.parts.length) toast('Painting opened. Check the details, then go to step 2.');
+  } catch (e) { toast(e.message, true); }
+}
+
+$('#newForm').onsubmit = e => {
+  e.preventDefault();
+  openProject(api('/api/new', new FormData(e.target), true)).then(() => e.target.reset());
+};
+$('#btnExample').onclick = () => openProject(api('/api/example', {}));
+$('#btnImport').onclick = () => $('#importForm').classList.toggle('hidden');
+$('#importForm').onsubmit = e => { e.preventDefault(); openProject(api('/api/import', new FormData(e.target), true)); };
+let detTimer;
+$('#detailsForm').oninput = () => {
+  clearTimeout(detTimer);
+  detTimer = setTimeout(async () => {
+    const f = $('#detailsForm'), body = {};
+    for (const k of ['title', 'artist', 'year', 'museum', 'emoji']) body[k] = f.elements[k].value;
+    try {
+      const info = await api('/api/details', body);
+      S.info.data = Object.assign(S.info.data, body);
+      $('#current').textContent = `${body.title}${body.artist ? ' · ' + body.artist : ''}`;
+      showWarnings(info.warnings);
+    } catch (err) { toast(err.message, true); }
+  }, 500);
+};
+
+// ------------------------------------------------------------------ step 2: parts
+function rleToCanvas(rle, tint) {
+  const c = document.createElement('canvas');
+  c.width = S.W; c.height = S.H;
+  if (!rle) return c;
+  const [, w, h, body] = rle.split(':');
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(S.W, S.H);
+  const d32 = new Uint32Array(img.data.buffer);
+  const [r, g, b] = rgb(tint);
+  const val = (255 << 24) | (b << 16) | (g << 8) | r;     // little-endian RGBA
+  let pos = 0, on = false;
+  if (+w === S.W && +h === S.H) {
+    for (const s of body.split(',')) {
+      const n = +s;
+      if (on) d32.fill(val, pos, pos + n);
+      pos += n; on = !on;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+function canvasToRle(c) {
+  const d = c.getContext('2d').getImageData(0, 0, S.W, S.H).data;
+  const runs = [];
+  let on = false, n = 0;
+  for (let i = 3; i < d.length; i += 4) {
+    const v = d[i] > 127;
+    if (v === on) n++;
+    else { runs.push(n); n = 1; on = v; }
+  }
+  runs.push(n);
+  return `rle:${S.W}:${S.H}:${runs.join(',')}`;
+}
+
+async function loadParts() {
+  S.loadingParts = true;
+  try {
+    const info = await api('/api/project');
+    S.info.data = info.data;
+    const img = $('#paint');
+    img.src = '/api/image?' + Date.now();
+    await img.decode().catch(() => {});
+    $('#stage').style.aspectRatio = `${S.W} / ${S.H}`;
+    $('#layers').innerHTML = '';
+    S.parts = info.data.parts.map((p, i) => makePart(p, i));
+    S.parts.forEach(p => $('#layers').appendChild(p.canvas));
+    renderPartList();
+    select(S.parts.length ? 0 : -1);
+    fit();
+    for (const p of S.parts) await fetchStats(p);
+  } catch (e) { toast(e.message, true); }
+  S.loadingParts = false;
+}
+
+function makePart(p, i) {
+  const tint = TINTS[i % TINTS.length];
+  const part = {
+    uid: p.uid || Math.random().toString(16).slice(2, 10), name: p.name || '', role: p.role || 'chords',
+    instrument: p.instrument || 'strings', color: p.color || null, accent: p.accent || null,
+    pick: p.pick || null,
+    emoji: p.emoji || '', tint, dirty: false, stats: null,
+  };
+  part.canvas = rleToCanvas(p.mask, tint);
+  return part;
+}
+
+function addPart() {
+  const n = S.parts.length;
+  const part = makePart({ name: '', role: n === 0 ? 'chords' : 'strokes',
+    instrument: n === 0 ? 'strings' : 'pizzicato' }, n);
+  S.parts.push(part);
+  $('#layers').appendChild(part.canvas);
+  renderPartList();
+  select(n);
+  $('.part.sel .name').focus();
+  scheduleSave();
+}
+$('#addPart').onclick = addPart;
+
+function renderPartList() {
+  const box = $('#parts');
+  box.innerHTML = '';
+  const tpl = $('#partTpl');
+  S.parts.forEach((p, i) => {
+    const el = tpl.content.firstElementChild.cloneNode(true);
+    p.el = el;
+    $('.tint', el).style.background = p.tint;
+    const role = $('.role', el), ins = $('.instrument', el);
+    for (const [k, v] of Object.entries(S.meta.roles)) role.add(new Option(v.label, k));
+    for (const n of S.meta.instruments) ins.add(new Option(n, n));
+    role.value = p.role; ins.value = p.instrument;
+    $('.name', el).value = p.name;
+    $('.phead', el).onclick = e => { if (!e.target.classList.contains('del')) select(i); };
+    $('.del', el).onclick = () => delPart(i);
+    $('.name', el).oninput = e => { p.name = e.target.value; updateHead(p); scheduleSave(); };
+    role.onchange = () => {
+      const wasRhythm = S.meta.roles[p.role].rhythm;
+      p.role = role.value;
+      const r = S.meta.roles[p.role];
+      if (r.rhythm) p.instrument = 'drums';
+      else if (wasRhythm || p.instrument === 'drums') p.instrument = S.meta.default_instrument[p.role];
+      ins.value = p.instrument;
+      updateBody(p); scheduleSave(); fetchStats(p);
+    };
+    ins.onchange = () => { p.instrument = ins.value; updateHead(p); scheduleSave(); };
+    $('.pickBtn', el).onclick = () => { select(i); setTool('pick'); toast('Click the colour to keep on the painting.'); };
+    $('.pickClear', el).onclick = () => { p.pick = null; updatePick(p); fetchStats(p); scheduleSave(); };
+    let tolTimer;
+    $('.tol', el).oninput = e => {
+      p.pick.tol = +e.target.value; $('.tolVal', el).textContent = p.pick.tol;
+      clearTimeout(tolTimer); tolTimer = setTimeout(() => { fetchStats(p); scheduleSave(); }, 250);
+    };
+    $('.color', el).oninput = e => { p.color = rgb(e.target.value); $('.autoColor', el).checked = false; updateHead(p); scheduleSave(); };
+    $('.autoColor', el).onchange = e => {
+      p.color = e.target.checked ? null : rgb($('.color', el).value);
+      updateHead(p); scheduleSave();
+    };
+    box.appendChild(el);
+    updateBody(p);
+  });
+  drawAccents();
+}
+
+function dotColor(p) { return p.color ? hex(p.color) : (p.stats && p.stats.dot) || '#777'; }
+function updateHead(p) {
+  const el = p.el;
+  $('.pname', el).textContent = p.name || '(no name)';
+  const st = p.stats;
+  let notes = '';
+  if (st && st.notes) notes = ' · ' + st.notes.slice(0, 3).map(n => n.note).join(' ');
+  if (st && S.meta.roles[p.role].rhythm && st.counted) notes = ' · no note';
+  $('.psub', el).textContent = `${p.instrument}${notes}`;
+  $('.dot', el).style.background = dotColor(p);
+  $('.color', el).value = dotColor(p).length === 7 ? dotColor(p) : '#777777';
+  $('.autoColor', el).checked = !p.color;
+}
+function updateBody(p) {
+  const r = S.meta.roles[p.role];
+  $('.rolehelp', p.el).textContent = r.help;
+  $('.instrument', p.el).disabled = r.rhythm;
+  updatePick(p);
+  updateHead(p);
+  showStats(p);
+  $('#toolAccent').disabled = !(S.parts[S.sel] && S.parts[S.sel].role === 'focal');
+}
+
+function showStats(p) {
+  const box = $('.stats', p.el), st = p.stats;
+  const r = S.meta.roles[p.role];
+  if (!st) { box.innerHTML = '<span class="muted">…</span>'; return; }
+  if (!st.brushed) { box.innerHTML = '<span class="muted">Nothing brushed yet. Brush over this part on the painting.</span>'; return; }
+  let h = '';
+  if (!st.counted) {
+    h = r.rhythm ? 'No dark pixels here. Drums need dark (black) areas.'
+      : 'None of these pixels has a colour (all black, white or grey), so no note.';
+    box.innerHTML = `<span class="muted">${h}</span>`;
+    return;
+  }
+  if (r.rhythm) {
+    h = `<div><span class="sw" style="background:${st.avg}"></span> ${st.counted.toLocaleString()} dark pixels</div>
+      <div>Black has no colour, so <b>no note</b> → <b>drums</b>.</div>`;
+  } else {
+    h = `<div><span class="sw" style="background:${st.avg}"></span> average colour → ${st.wl} nm → ${st.thz} THz → <b>${st.hz} Hz</b></div>`;
+    if (p.role === 'focal') h += `<div>Held note <b>${st.held}</b>, accent <b>${st.accent}</b> at the ✦ accent point${p.accent ? '' : ' (not set: centre is used)'}.</div>`;
+    h += `<div class="chips">${st.notes.map(n => `<span class="chip">${n.note} <small>${n.pct}%</small></span>`).join('')}</div>`;
+    h += `<div class="muted">Notes of all its coloured pixels (share of pixels).`;
+    if (p.role === 'chords') h += ' Each 2 s strip plays its 3 most common (each ≥ 4%).';
+    if (p.role === 'pad2') h += ' Each 2 s strip plays up to 2 (each ≥ 15%).';
+    if (p.role === 'strokes') h += ' High in the painting = one octave up.';
+    h += '</div>';
+    if (st.no_colour_pct > 1) h += `<div class="muted">${st.no_colour_pct}% of what you brushed ${p.pick
+      ? 'is not the picked colour (or is black, white or grey), so it plays nothing'
+      : 'is black, white or grey → no note'}.</div>`;
+  }
+  if (st.time) h += `<div class="muted">The line crosses it from ${st.time[0]} s to ${st.time[1]} s.</div>`;
+  box.innerHTML = h;
+}
+
+async function fetchStats(p) {
+  try {
+    p.stats = await api('/api/stats', { mask: canvasToRle(p.canvas), role: p.role, pick: p.pick });
+  } catch (e) { p.stats = null; }
+  if (p.el) { updateHead(p); showStats(p); }
+  if (S.parts[S.sel] === p) showEffective();
+}
+
+async function showEffective() {
+  const img = $('#eff'), p = S.parts[S.sel];
+  if (!$('#showEff').checked || !p) { img.classList.add('hidden'); return; }
+  try {
+    const r = await fetch('/api/effective', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mask: canvasToRle(p.canvas), role: p.role, pick: p.pick }) });
+    const url = URL.createObjectURL(await r.blob());
+    if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+    img.src = url;
+    img.classList.remove('hidden');
+  } catch (e) { toast(e.message, true); }
+}
+$('#showEff').onchange = () => { applyLayerStyle(); showEffective(); };
+function updatePick(p) {
+  const el = p.el, r = S.meta.roles[p.role];
+  $('.pickRow', el).classList.toggle('hidden', r.rhythm);
+  $('.pickSw', el).style.background = p.pick ? hex(p.pick.rgb) : 'transparent';
+  $('.pickSw', el).title = p.pick ? 'Only pixels with about this hue make notes' : 'Off: every coloured pixel counts';
+  $('.pickClear', el).classList.toggle('hidden', !p.pick);
+  $('.tolLabel', el).classList.toggle('hidden', !p.pick);
+  if (p.pick) { $('.tol', el).value = p.pick.tol; $('.tolVal', el).textContent = p.pick.tol; }
+}
+
+function select(i) {
+  S.sel = i;
+  S.parts.forEach((p, j) => p.el && p.el.classList.toggle('sel', i === j));
+  applyLayerStyle();
+  const p = S.parts[i];
+  $('#toolAccent').disabled = !(p && p.role === 'focal');
+  if (S.tool === 'accent' && !(p && p.role === 'focal')) setTool('brush');
+  if (S.tool === 'pick') setTool('brush');
+  showEffective();
+}
+function applyLayerStyle() {
+  const show = $('#showMarks').checked, others = $('#showOthers').checked;
+  S.parts.forEach((p, j) => {
+    const eff = $('#showEff').checked;
+    p.canvas.style.opacity = !show || eff ? 0 : j === S.sel ? 0.5 : others ? 0.2 : 0;
+  });
+  drawAccents();
+}
+$('#showMarks').onchange = applyLayerStyle;
+$('#showOthers').onchange = applyLayerStyle;
+
+function delPart(i) {
+  const p = S.parts[i];
+  if (!confirm(`Delete the part "${p.name || '(no name)'}"?`)) return;
+  p.canvas.remove();
+  S.parts.splice(i, 1);
+  S.undo = S.undo.filter(u => u.part !== p);
+  renderPartList();
+  select(Math.min(i, S.parts.length - 1));
+  scheduleSave();
+}
+
+function drawAccents() {
+  const box = $('#accents');
+  box.innerHTML = '';
+  S.parts.forEach((p, j) => {
+    if (p.role !== 'focal' || !p.accent) return;
+    const a = document.createElement('div');
+    a.className = 'acc';
+    a.textContent = '✦';
+    a.style.left = (p.accent[0] / S.W * 100) + '%';
+    a.style.top = (p.accent[1] / S.H * 100) + '%';
+    a.style.opacity = j === S.sel ? 1 : 0.5;
+    box.appendChild(a);
+  });
+}
+
+// ------------------------------------------------------------------ brushing
+function setTool(t) {
+  S.tool = t;
+  $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  $('#stage').classList.toggle('accent', t === 'accent');
+  $('#stage').classList.toggle('pick', t === 'pick');
+}
+$$('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$('#size').oninput = e => { S.size = +e.target.value; $('#sizeVal').textContent = S.size; };
+
+const stage = $('#stage');
+function imgPos(e) {
+  const r = stage.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * S.W, (e.clientY - r.top) / r.height * S.H];
+}
+let drawing = null;
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const p = S.parts[S.sel];
+  if (!p) { toast('Add a part first (right side).', true); return; }
+  const [x, y] = imgPos(e);
+  if (S.tool === 'pick') {
+    api('/api/pixel', { x, y }).then(r => {
+      p.pick = { rgb: r.rgb, tol: (p.pick && p.pick.tol) || 25 };
+      updatePick(p); fetchStats(p); scheduleSave(); setTool('brush');
+    }).catch(err => toast(err.message, true));
+    return;
+  }
+  if (S.tool === 'accent') {
+    p.accent = [Math.round(x), Math.round(y)];
+    drawAccents(); showStats(p); scheduleSave();
+    return;
+  }
+  if (!$('#showMarks').checked || $('#showEff').checked) {
+    $('#showMarks').checked = true; $('#showEff').checked = false; applyLayerStyle(); showEffective();
+  }
+  stage.setPointerCapture(e.pointerId);
+  const ctx = p.canvas.getContext('2d');
+  S.undo.push({ part: p, data: ctx.getImageData(0, 0, S.W, S.H) });
+  if (S.undo.length > 8) S.undo.shift();
+  drawing = { p, ctx, x, y };
+  stroke(x, y);
+});
+stage.addEventListener('pointermove', e => {
+  const r = stage.getBoundingClientRect();
+  const c = $('#cursor');
+  const d = S.size * r.width / S.W;
+  c.style.display = 'block';
+  c.style.width = c.style.height = d + 'px';
+  c.style.left = (e.clientX - r.left) + 'px';
+  c.style.top = (e.clientY - r.top) + 'px';
+  c.style.borderColor = S.tool === 'erase' ? '#ff6b5b' : '#fff';
+  if (!drawing) return;
+  const [x, y] = imgPos(e);
+  stroke(x, y);
+});
+stage.addEventListener('pointerleave', () => { $('#cursor').style.display = 'none'; });
+function stroke(x, y) {
+  const { ctx, p } = drawing;
+  ctx.globalCompositeOperation = S.tool === 'erase' ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = ctx.fillStyle = p.tint;
+  ctx.lineWidth = S.size; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(drawing.x, drawing.y); ctx.lineTo(x, y); ctx.stroke();
+  drawing.x = x; drawing.y = y;
+}
+function endStroke() {
+  if (!drawing) return;
+  const p = drawing.p;
+  drawing = null;
+  p.dirty = true;
+  clearTimeout(S.statsTimer);
+  S.statsTimer = setTimeout(() => fetchStats(p), 150);
+  scheduleSave();
+}
+stage.addEventListener('pointerup', endStroke);
+stage.addEventListener('pointercancel', endStroke);
+
+function doUndo() {
+  const u = S.undo.pop();
+  if (!u) return;
+  u.part.canvas.getContext('2d').putImageData(u.data, 0, 0);
+  u.part.dirty = true;
+  fetchStats(u.part); scheduleSave();
+}
+$('#undo').onclick = doUndo;
+document.addEventListener('keydown', e => {
+  if (S.step !== 2 || e.target.matches('input, select, textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
+  else if (e.key === 'b') setTool('brush');
+  else if (e.key === 'e') setTool('erase');
+  else if (e.key === '[') { S.size = Math.max(4, S.size - 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
+  else if (e.key === ']') { S.size = Math.min(400, S.size + 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
+});
+
+// zoom
+function setZoom(z) {
+  const vp = $('#viewport');
+  S.zoom = Math.max(0.05, Math.min(8, z));
+  stage.style.width = (S.W * S.zoom) + 'px';
+  stage.style.height = (S.H * S.zoom) + 'px';
+  stage.style.margin = S.W * S.zoom < vp.clientWidth ? '0 auto' : '0';
+}
+function fit() {
+  const vp = $('#viewport');
+  if (!S.W || !vp.clientWidth) return;
+  setZoom(Math.min((vp.clientWidth - 4) / S.W, (vp.clientHeight - 4) / S.H));
+}
+$('#zoomFit').onclick = fit;
+$('#zoomIn').onclick = () => setZoom(S.zoom * 1.25);
+$('#zoomOut').onclick = () => setZoom(S.zoom / 1.25);
+$('#viewport').addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setZoom(S.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+}, { passive: false });
+window.addEventListener('resize', () => { if (S.step === 2) fit(); });
+
+// ------------------------------------------------------------------ saving
+function scheduleSave() {
+  $('#saveState').textContent = 'Not saved yet…';
+  clearTimeout(S.saveTimer);
+  S.saveTimer = setTimeout(save, 1200);
+}
+async function save() {
+  clearTimeout(S.saveTimer); S.saveTimer = null;
+  if (S.saving) { S.saveTimer = setTimeout(save, 400); return; }
+  S.saving = true;
+  const parts = S.parts.map(p => ({
+    uid: p.uid, name: p.name.trim() || 'Part', role: p.role, instrument: p.instrument,
+    color: p.color, accent: p.accent, pick: p.pick, emoji: p.emoji || undefined,
+    mask: p.dirty ? canvasToRle(p.canvas) : true,
+  }));
+  const sent = S.parts.filter(p => p.dirty);
+  try {
+    const r = await api('/api/parts', { parts });
+    sent.forEach(p => { p.dirty = false; });
+    $('#saveState').textContent = '✓ Saved';
+    showWarnings(r.warnings);
+  } catch (e) {
+    $('#saveState').textContent = '⚠ Not saved';
+    toast('Could not save: ' + e.message, true);
+  }
+  S.saving = false;
+}
+async function flushSave() {
+  if (S.saveTimer) await save();
+  while (S.saving) await new Promise(r => setTimeout(r, 100));
+}
+window.addEventListener('beforeunload', e => { if (S.saveTimer) { save(); e.preventDefault(); } });
+
+// ------------------------------------------------------------------ jobs
+async function startJob(url) {
+  await flushSave();
+  try {
+    const j = await api(url, {});
+    resumeJob(j);
+  } catch (e) { toast(e.message, true); }
+}
+function resumeJob(j) {
+  clearInterval(S.polling);
+  const tick = async () => {
+    try { j = await api('/api/job'); } catch (e) { return; }
+    showJob(j);
+    if (!j.running) clearInterval(S.polling);
+  };
+  showJob(j);
+  S.polling = setInterval(tick, j.kind === 'export' ? 1000 : 400);
+}
+function showJob(j) {
+  const isExp = j.kind === 'export';
+  const st = isExp ? $('#exportStatus') : $('#previewStatus');
+  $('#btnPreview').disabled = $('#btnExport').disabled = j.running;
+  st.classList.toggle('error', !!j.error);
+  if (j.running) st.textContent = j.log.slice(-4).join('\n');
+  else if (j.error) st.textContent = j.error === 'Cancelled.' ? 'Cancelled.' : '⚠ ' + j.error;
+  if (isExp) {
+    $('#progress').classList.toggle('hidden', !j.running && !j.result);
+    $('#btnCancel').classList.toggle('hidden', !j.running);
+    $('#bar').style.width = (100 * j.progress) + '%';
+    let t = `${Math.round(100 * j.progress)}%`;
+    if (j.frames) t += ` · frame ${j.frames[0]} of ${j.frames[1]}`;
+    if (j.eta != null && j.running) t += ` · about ${fmtTime(j.eta)} left`;
+    if (!j.running && j.result) t = `Done in ${fmtTime(j.elapsed)}`;
+    $('#progText').textContent = t;
+    if (j.running && S.step !== 4) $('#current').textContent = `Exporting… ${Math.round(100 * j.progress)}%`;
+  }
+  if (!j.running && j.result) {
+    if (isExp) { showExport(j.result); st.textContent = '✓ Exported to ' + j.result.folder; toast('Export finished!'); }
+    else { showPreview(j.result); st.textContent = ''; }
+    if (S.info) $('#current').textContent = `${S.info.data.title}${S.info.data.artist ? ' · ' + S.info.data.artist : ''}`;
+  }
+}
+$('#btnPreview').onclick = () => startJob('/api/preview');
+$('#btnExport').onclick = () => startJob('/api/export');
+$('#btnCancel').onclick = () => api('/api/cancel', {});
+
+function showPreview(r) {
+  const v = Date.now();
+  const times = ['0:02', '0:15', '0:24', '0:31', '0:45', '0:58'];
+  $('#frames').innerHTML = r.frames.map((f, i) =>
+    `<figure><img src="/files/${f}?${v}" alt=""><figcaption>${times[i] || ''}</figcaption></figure>`).join('');
+  $$('#frames img').forEach(img => img.onclick = () => {
+    const lb = document.createElement('div');
+    lb.className = 'lightbox';
+    lb.innerHTML = `<img src="${img.src}">`;
+    lb.onclick = () => lb.remove();
+    document.body.appendChild(lb);
+  });
+  $('#audio').src = `/files/${r.audio}?${v}`;
+  $('#trackTable').innerHTML = '<tr><th></th><th>Part</th><th>Instrument</th><th>Notes used</th><th>Events</th><th>MIDI file</th></tr>' +
+    r.tracks.map(t => `<tr><td><span class="dot" style="display:inline-block;background:${hex(t.color)}"></span></td>
+      <td>${esc(t.name)}</td><td>${esc(t.instrument)}</td><td>${esc(t.used)}</td><td>${t.notes}</td><td class="muted">${esc(t.file)}.mid</td></tr>`).join('');
+  $('#report').textContent = r.report;
+  $('#desc').value = r.description;
+  $('#previewOut').classList.remove('hidden');
+}
+function showExport(r) {
+  $('#video').src = `/files/${r.video}?${Date.now()}`;
+  if (r.description) $('#desc').value = r.description;
+  $('#exportOut').classList.remove('hidden');
+}
+$('#btnOpenFolder').onclick = async () => {
+  try { const r = await api('/api/open_folder', {}); toast('Folder: ' + r.folder); } catch (e) { toast(e.message, true); }
+};
+$('#copyDesc').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#desc').value); }
+  catch (e) { $('#desc').select(); document.execCommand('copy'); }
+  toast('Copied.');
+};
+$('#musicForm').onsubmit = async e => {
+  e.preventDefault();
+  const st = $('#musicStatus');
+  st.textContent = 'Working…';
+  try {
+    const r = await api('/api/final_music', new FormData(e.target), true);
+    st.textContent = '✓ Saved as ' + r.video + ' in the painting folder.';
+    $('#video').src = `/files/${r.video}?${Date.now()}`;
+  } catch (err) { st.textContent = '⚠ ' + err.message; }
+};
+
+// ------------------------------------------------------------------ start
+refresh().then(st => {
+  if (st.project) go(st.project.data.parts.length ? 2 : 1);
+  else go(1);
+}).catch(e => toast('Cannot reach the app: ' + e.message, true));

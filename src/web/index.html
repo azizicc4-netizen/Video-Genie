@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zamelody · Art to Music</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">ZAMELODY</span><span class="tag">Art → Music</span></div>
+  <nav id="steps">
+    <button data-step="1"><b>1</b> Painting</button>
+    <button data-step="2"><b>2</b> Mark the parts</button>
+    <button data-step="3"><b>3</b> Preview</button>
+    <button data-step="4"><b>4</b> Export</button>
+  </nav>
+  <div id="current" class="muted"></div>
+</header>
+<div id="banner" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<!-- STEP 1 -->
+<section id="step1" class="step">
+  <div class="cols">
+    <div class="card">
+      <h2>New painting</h2>
+      <form id="newForm">
+        <label class="file">Painting image (JPG or PNG)<input type="file" name="image" accept="image/*" required></label>
+        <div class="grid2">
+          <label>Title<input name="title" placeholder="The Starry Night" required></label>
+          <label>Artist<input name="artist" placeholder="Vincent van Gogh"></label>
+          <label>Year<input name="year" placeholder="1889"></label>
+          <label>Museum<input name="museum" placeholder="MoMA, New York"></label>
+          <label>Emoji for the description<input name="emoji" placeholder="🌌" maxlength="8"></label>
+        </div>
+        <button class="primary" type="submit">Open painting</button>
+        <p class="hint">Use a big, public-domain image (at least 1500 px wide; the video is 4K).
+          Good sources: Met Open Access, Rijksmuseum, National Museum of Norway, Wikimedia Commons.</p>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Your paintings</h2>
+      <div id="projects" class="projects"></div>
+      <div class="row">
+        <button id="btnExample">Open the example: The Scream</button>
+        <button id="btnImport">Import a markings file…</button>
+      </div>
+      <form id="importForm" class="hidden">
+        <label class="file">Markings file (.zamelody.json)<input type="file" name="markings" accept=".json"></label>
+        <label class="file">Its painting image<input type="file" name="image" accept="image/*"></label>
+        <button class="primary" type="submit">Import</button>
+      </form>
+      <p class="hint" id="projectsDir"></p>
+    </div>
+  </div>
+  <div class="card hidden" id="detailsCard">
+    <h2>This painting</h2>
+    <div class="cols">
+      <img id="detailsThumb" alt="">
+      <form id="detailsForm">
+        <div class="grid2">
+          <label>Title<input name="title"></label>
+          <label>Artist<input name="artist"></label>
+          <label>Year<input name="year"></label>
+          <label>Museum<input name="museum"></label>
+          <label>Emoji<input name="emoji" maxlength="8"></label>
+        </div>
+        <div id="detailsWarn"></div>
+        <button class="primary" type="button" data-go="2">Next: mark the parts →</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 2 -->
+<section id="step2" class="step hidden">
+  <div class="editor">
+    <div class="canvasCol">
+      <div class="toolbar">
+        <div class="seg">
+          <button data-tool="brush" class="on" title="Paint the part (B)">🖌 Brush</button>
+          <button data-tool="erase" title="Erase (E)">⌫ Eraser</button>
+          <button data-tool="accent" id="toolAccent" title="Where the accent note goes (faces)">✦ Accent point</button>
+        </div>
+        <label class="inline">Size <input type="range" id="size" min="4" max="400" value="60"><span id="sizeVal">60</span></label>
+        <div class="seg">
+          <button id="zoomOut" title="Zoom out">−</button>
+          <button id="zoomFit" title="Fit">Fit</button>
+          <button id="zoomIn" title="Zoom in">+</button>
+        </div>
+        <label class="inline"><input type="checkbox" id="showOthers" checked> Show other parts</label>
+        <label class="inline"><input type="checkbox" id="showMarks" checked> Show marks</label>
+        <label class="inline" title="Dims everything except the pixels that make this part's notes"><input type="checkbox" id="showEff"> Only what makes notes</label>
+        <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <span class="grow"></span>
+        <span id="saveState" class="muted"></span>
+      </div>
+      <div id="viewport">
+        <div id="stage">
+          <img id="paint" alt="" draggable="false">
+          <div id="layers"></div>
+          <img id="eff" class="hidden" alt="" draggable="false">
+          <div id="accents"></div>
+          <div id="cursor"></div>
+        </div>
+      </div>
+      <p class="hint">Pick a part on the right, then brush over it. Only pixels with a colour make notes:
+        <b>black, white and grey = no note</b> (dark figures become drums instead). Ctrl + mouse wheel zooms.</p>
+    </div>
+    <aside class="partsCol">
+      <div class="row between"><h2>Parts</h2><button class="primary" id="addPart">+ Add part</button></div>
+      <div id="parts"></div>
+      <div class="row"><a class="button" href="/api/markings" id="dlMarkings">Save markings file</a>
+        <button data-go="3" class="primary">Next: preview →</button></div>
+      <p class="hint">Parts with the same name become one track (one MIDI file, one legend line).
+        The markings are saved automatically.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- STEP 3 -->
+<section id="step3" class="step hidden">
+  <div class="card">
+    <div class="row between"><h2>Preview</h2>
+      <button class="primary" id="btnPreview">▶ Make preview (about 15 s)</button></div>
+    <div id="previewStatus" class="status"></div>
+    <div id="previewOut" class="hidden">
+      <div class="frames" id="frames"></div>
+      <h3>Preview music <span class="muted">(General MIDI sound, −14 LUFS)</span></h3>
+      <audio id="audio" controls preload="none"></audio>
+      <h3>Parts → notes</h3>
+      <table id="trackTable"></table>
+      <h3>Report</h3>
+      <pre id="report"></pre>
+      <button class="primary" data-go="4">Next: export →</button>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 4 -->
+<section id="step4" class="step hidden">
+  <div class="card">
+    <div class="row between"><h2>Export</h2>
+      <div class="row">
+        <button id="btnOpenFolder">📂 Open folder</button>
+        <button class="primary" id="btnExport">⬇ Export everything + 4K video (several minutes)</button>
+      </div>
+    </div>
+    <p class="hint">Makes one folder for this painting: MIDI stems, audio stems, preview mix, the 4K Short,
+      description.txt and report.txt. You can keep using your computer while it works.</p>
+    <div id="exportStatus" class="status"></div>
+    <div class="progress hidden" id="progress"><div id="bar"></div><span id="progText"></span></div>
+    <button id="btnCancel" class="hidden danger">Cancel</button>
+    <div id="exportOut" class="hidden">
+      <div class="cols">
+        <video id="video" controls preload="metadata"></video>
+        <div class="grow">
+          <h3>YouTube description</h3>
+          <textarea id="desc" rows="20"></textarea>
+          <button id="copyDesc">Copy description</button>
+          <h3>Your own music</h3>
+          <p class="hint">When your production is ready, put it on the video here (WAV or MP3, 60 s,
+            starting at 0:00). The picture is not re-rendered, so it takes seconds.</p>
+          <form id="musicForm" class="row">
+            <input type="file" name="music" accept="audio/*,.wav,.mp3,.flac,.m4a">
+            <button class="primary" type="submit">Put my music on the video</button>
+          </form>
+          <div id="musicStatus" class="status"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<template id="partTpl">
+  <div class="part">
+    <div class="phead">
+      <span class="tint"></span>
+      <span class="dot"></span>
+      <b class="pname"></b>
+      <span class="psub muted"></span>
+      <span class="grow"></span>
+      <button class="del" title="Delete this part">✕</button>
+    </div>
+    <div class="pbody">
+      <label>Name<input class="name" list="partNames" placeholder="Sky"></label>
+      <div class="grid2">
+        <label>Role<select class="role"></select></label>
+        <label>Instrument<select class="instrument"></select></label>
+      </div>
+      <p class="rolehelp hint"></p>
+      <div class="pickRow">
+        <span class="muted">Keep only this colour:</span>
+        <button class="pickBtn" title="Then click the painting on the colour to keep (e.g. a star)">🎯 Pick</button>
+        <span class="sw pickSw"></span>
+        <label class="inline tolLabel">± <input type="range" class="tol" min="5" max="90" value="25"><span class="tolVal">25</span>°</label>
+        <button class="pickClear" title="Use every coloured pixel again">✕</button>
+      </div>
+      <label class="inline">Dot colour <input type="color" class="color">
+        <input type="checkbox" class="autoColor"> from the painting</label>
+      <div class="stats"></div>
+    </div>
+  </div>
+</template>
+<datalist id="partNames">
+  <option>Sky</option><option>Clouds</option><option>Stars</option><option>Moon</option><option>Sun</option>
+  <option>Water</option><option>Sea</option><option>River</option><option>Waves</option><option>Field</option>
+  <option>Trees</option><option>Flowers</option><option>Mountains</option><option>Buildings</option>
+  <option>Village</option><option>Bridge</option><option>Railing</option><option>Boat</option>
+  <option>Face</option><option>Hair</option><option>Dress</option><option>Figures</option><option>Cypress</option>
+</datalist>
+<script src="/web/app.js"></script>
+</body>
+</html>

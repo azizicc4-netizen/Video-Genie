@@ -2,5 +2,8 @@ numpy
 scipy
 pillow
 mido
-tinysoundfont
 colour-science
+flask
+imageio-ffmpeg
+# tinysoundfont is installed separately with --no-deps (its optional pyaudio dependency is not needed
+# and often fails to build):   pip install --no-deps tinysoundfont

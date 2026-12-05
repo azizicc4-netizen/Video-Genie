@@ -131,12 +131,31 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - A small **Lissajous** shape in a corner that moves with the music (left channel = x, right = y).
 
 ## Files
-- `src/config.py` – paths, title, artist line, fonts, soundfont, ffmpeg.
+- `Zamelody.bat` – double-click to start (first run sets up `.venv`). `build_exe.bat` + `zamelody.spec`
+  make a PyInstaller folder build (`dist/Zamelody/Zamelody.exe`).
+- `src/app.py` – the app: a local Flask server + the page in `src/web/` (opens in the browser).
+  Long jobs run in a background thread with progress; the page never freezes.
+- `src/project.py` – one painting = one folder in `Zamelody Projects/` with the image and
+  `<name>.zamelody.json` (details + parts: name, role, instrument, dot colour, accent point, optional
+  colour pick, and the brushed mask). Paintings over 3000 px are analysed at 3000 px.
+- `src/instruments.py` – the roles (how a part becomes music) and the GM instrument list.
+- `src/config.py` – app-wide paths, fonts, soundfont, ffmpeg (PATH, next to the app, or imageio-ffmpeg).
 - `src/colornote.py` – colour → wavelength → THz → frequency → note (the formula).
-- `src/regions.py` – the element masks. **Currently hand-coded for The Scream**; the app replaces this
-  with the user's brush markings.
-- `src/compose.py` – notes and MIDI stems; writes `events.json` used by audio and video.
+- `src/compose.py` – notes and MIDI stems from the parts; writes `work/events.json`.
 - `src/render_audio.py` – stems, preview mix, reverb, loudness.
-- `src/render_video.py` – the 4K Short (`test` = 6 preview frames).
-- `src/run_all.py` – runs everything.
+- `src/render_video.py` – the 4K Short and the 6 preview frames.
+- `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
+- `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
+- `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks
+  into `the_scream.zamelody.json`. The new pipeline reproduces the approved notes and frames exactly,
+  except the two left-figure tom hits, now found automatically (about 0.05 s earlier/later).
 - `assets/` – Anton and Inter fonts (OFL), TimGM6mb SoundFont (GPL-2), with their licence files.
+
+## Decisions made while generalising (for new painting shapes)
+- A painting taller than The Scream's proportion is scaled to the same height (2752 px) and centred.
+- The text block moves down with a shorter painting, so it always sits just above it.
+- A wide painting is lifted so the Shorts buttons cover no more of it than they do of The Scream
+  (28%); its bottom edge then fades into the black like the top.
+- Long titles shrink a little (not below 190 px), then wrap to two lines.
+- "Keep only this colour": an optional hue filter per part (like the hue limits the old Scream masks
+  used for the water and the railing).

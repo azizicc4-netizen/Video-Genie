@@ -1,0 +1,529 @@
+"""Zamelody Art-to-Music: the desktop app (a small local web page that opens in your browser).
+
+    python app.py          then use the page that opens (http://127.0.0.1:7860)
+
+Keep the black window open while you work; closing it closes the app.
+"""
+import copy
+import glob
+import io
+import json
+import os
+import shutil
+import socket
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from collections import Counter
+
+import numpy as np
+from flask import Flask, abort, jsonify, request, send_file, send_from_directory
+from PIL import Image
+
+import config
+import pipeline
+from colornote import dominant_wavelength, name, thz
+from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
+from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
+                     new_project, slug)
+
+WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
+if getattr(sys, 'frozen', False):
+    WEB = os.path.join(config.ROOT, 'web')
+
+app = Flask(__name__, static_folder=None)
+app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024 * 1024
+
+STATE = dict(proj=None)
+LOCK = threading.RLock()
+JOB = dict(kind=None, running=False, log=[], progress=0.0, frames=None, started=0, eta=None,
+           error=None, result=None, cancel=None)
+
+
+def proj():
+    p = STATE['proj']
+    if p is None:
+        abort(400, 'Open a painting first.')
+    return p
+
+
+def err(msg, code=400):
+    return jsonify(error=msg), code
+
+
+# ---------------------------------------------------------------- pages and files
+@app.route('/')
+def index():
+    return send_from_directory(WEB, 'index.html', max_age=0)
+
+
+@app.route('/web/<path:f>')
+def web(f):
+    return send_from_directory(WEB, f, max_age=0)
+
+
+@app.route('/fonts/<path:f>')
+def fonts(f):
+    return send_from_directory(os.path.join(config.ASSETS, 'fonts'), f, max_age=3600)
+
+
+@app.route('/files/<path:f>')
+def files(f):
+    resp = send_from_directory(proj().folder, f, max_age=0, conditional=True)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/image')
+def image():
+    p = proj()
+    buf = io.BytesIO()
+    Image.fromarray(p.img).save(buf, 'JPEG', quality=92)
+    buf.seek(0)
+    return send_file(buf, mimetype='image/jpeg', max_age=0)
+
+
+@app.route('/api/thumb/<folder>')
+def thumb(folder):
+    d = os.path.join(config.PROJECTS, os.path.basename(folder))
+    for j in glob.glob(os.path.join(d, '*.zamelody.json')):
+        try:
+            pr = Project(j)
+            im = Image.open(pr.painting_path).convert('RGB')
+            im.thumbnail((360, 360))
+            buf = io.BytesIO()
+            im.save(buf, 'JPEG', quality=85)
+            buf.seek(0)
+            return send_file(buf, mimetype='image/jpeg', max_age=60)
+        except Exception:
+            break
+    abort(404)
+
+
+# ---------------------------------------------------------------- projects
+def list_projects():
+    out = []
+    os.makedirs(config.PROJECTS, exist_ok=True)
+    for j in sorted(glob.glob(os.path.join(config.PROJECTS, '*', '*.zamelody.json')),
+                    key=os.path.getmtime, reverse=True):
+        try:
+            with open(j, encoding='utf-8') as f:
+                d = json.load(f)
+            folder = os.path.basename(os.path.dirname(j))
+            out.append(dict(folder=folder, title=d.get('title') or folder, artist=d.get('artist', ''),
+                            year=d.get('year', ''), parts=len(d.get('parts', [])),
+                            video=os.path.exists(os.path.join(os.path.dirname(j), 'short_4k.mp4'))))
+        except Exception:
+            pass
+    return out
+
+
+def project_info(p, masks=True):
+    H, W = p.shape
+    d = copy.deepcopy(p.data)
+    for i, part in enumerate(d['parts']):
+        if masks:
+            part['mask'] = mask_to_rle(p.raw_mask(i))
+        else:
+            part.pop('mask', None)
+    have = lambda f: os.path.exists(os.path.join(p.folder, f))
+    return dict(data=d, W=W, H=H, full_w=p.full_size[0], full_h=p.full_size[1],
+                folder=p.folder, name=os.path.basename(p.folder),
+                warnings=pipeline.warnings_for(p),
+                has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
+                has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'))
+
+
+def unique_folder(title):
+    base = os.path.join(config.PROJECTS, slug(title))
+    d, n = base, 2
+    while os.path.exists(d):
+        d = f'{base}_{n}'; n += 1
+    return d
+
+
+@app.route('/api/state')
+def state():
+    p = STATE['proj']
+    return jsonify(ffmpeg=pipeline.check_ffmpeg(), ffmpeg_help=config.FFMPEG_HELP,
+                   projects=list_projects(), projects_dir=config.PROJECTS,
+                   project=project_info(p, masks=False) if p else None,
+                   roles={k: dict(label=v['label'], help=v['help'], rhythm=v['rhythm'])
+                          for k, v in ROLES.items()},
+                   instruments=[n for n, _ in INSTRUMENTS], default_instrument=DEFAULT_INSTRUMENT,
+                   job=job_state())
+
+
+@app.route('/api/project')
+def get_project():
+    return jsonify(project_info(proj()))
+
+
+def save_upload(fs, folder, default_name='painting'):
+    ext = os.path.splitext(fs.filename or '')[1].lower()
+    if ext not in ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.bmp'):
+        raise ValueError('Please choose a JPG or PNG image.')
+    path = os.path.join(folder, default_name + ext)
+    fs.save(path)
+    Image.open(path).verify()
+    return path
+
+
+@app.route('/api/new', methods=['POST'])
+def new():
+    if JOB['running']:
+        return err('Please wait until the current job has finished.')
+    f = request.files.get('image')
+    if not f:
+        return err('Choose a painting image first.')
+    title = request.form.get('title', '').strip() or os.path.splitext(f.filename)[0]
+    folder = unique_folder(title)
+    os.makedirs(folder)
+    try:
+        img = save_upload(f, folder)
+        p = new_project(folder, img, title=title, artist=request.form.get('artist', '').strip(),
+                        year=request.form.get('year', '').strip(),
+                        museum=request.form.get('museum', '').strip())
+        p.data['emoji'] = request.form.get('emoji', '').strip()
+        p.save()
+        p.shape
+    except Exception as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        return err(f'Could not open this image: {e}')
+    STATE['proj'] = p
+    return jsonify(project_info(p, masks=False))
+
+
+@app.route('/api/open', methods=['POST'])
+def open_project():
+    if JOB['running']:
+        return err('Please wait until the current job has finished.')
+    folder = os.path.join(config.PROJECTS, os.path.basename(request.json['folder']))
+    js = glob.glob(os.path.join(folder, '*.zamelody.json'))
+    if not js:
+        return err('No markings file in that folder.')
+    p = Project(js[0])
+    if not os.path.exists(p.painting_path):
+        return err(f'The painting image is missing: {p.painting_path}')
+    p.shape
+    STATE['proj'] = p
+    return jsonify(project_info(p, masks=False))
+
+
+@app.route('/api/example', methods=['POST'])
+def example():
+    if JOB['running']:
+        return err('Please wait until the current job has finished.')
+    p = copy_project(os.path.join(config.EXAMPLES, 'the_scream', 'the_scream.zamelody.json'), config.PROJECTS)
+    p.shape
+    STATE['proj'] = p
+    return jsonify(project_info(p, masks=False))
+
+
+@app.route('/api/import', methods=['POST'])
+def import_markings():
+    """A markings file (+ its painting) saved earlier, maybe on another PC."""
+    if JOB['running']:
+        return err('Please wait until the current job has finished.')
+    mf, img = request.files.get('markings'), request.files.get('image')
+    if not mf or not img:
+        return err('Choose both the markings file (.json) and the painting image.')
+    try:
+        data = json.load(mf)
+        assert isinstance(data.get('parts'), list)
+    except Exception:
+        return err('That is not a Zamelody markings file.')
+    folder = unique_folder(data.get('title') or 'painting')
+    os.makedirs(folder)
+    try:
+        path = save_upload(img, folder)
+        data['painting'] = os.path.basename(path)
+        p = Project(os.path.join(folder, slug(data.get('title') or 'painting') + '.zamelody.json'), data)
+        H, W = p.shape
+        for i, part in enumerate(p.parts):           # masks are rescaled if the image size differs
+            part['mask'] = encode_mask(decode_mask(part.get('mask'), (H, W)))
+        p.save()
+    except Exception as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        return err(f'Could not import: {e}')
+    STATE['proj'] = p
+    return jsonify(project_info(p, masks=False))
+
+
+@app.route('/api/markings')
+def download_markings():
+    p = proj()
+    return send_file(p.path, as_attachment=True, download_name=os.path.basename(p.path), max_age=0)
+
+
+@app.route('/api/details', methods=['POST'])
+def details():
+    p = proj()
+    with LOCK:
+        for k in ('title', 'artist', 'year', 'museum', 'emoji'):
+            if k in request.json:
+                p.data[k] = str(request.json[k]).strip()
+        p.save()
+    return jsonify(project_info(p, masks=False))
+
+
+@app.route('/api/parts', methods=['POST'])
+def save_parts():
+    """The whole parts list. A part with "mask": true keeps its saved mask (it did not change)."""
+    p = proj()
+    new_parts = request.json['parts']
+    old = {pt.get('uid'): pt for pt in p.parts}
+    H, W = p.shape
+    out = []
+    for pt in new_parts:
+        pt = dict(pt)
+        if pt.get('role') not in ROLES:
+            pt['role'] = 'chords'
+        m = pt.get('mask')
+        if m is True:
+            pt['mask'] = old.get(pt.get('uid'), {}).get('mask')
+        elif isinstance(m, str):
+            pt['mask'] = encode_mask(decode_mask(m, (H, W)))
+        out.append(pt)
+    with LOCK:
+        p.data['parts'] = out
+        p.save()
+    return jsonify(ok=True, warnings=pipeline.warnings_for(p))
+
+
+@app.route('/api/stats', methods=['POST'])
+def stats():
+    """Live info for one part while brushing: its colour and the notes the formula gives."""
+    p = proj()
+    j = request.json
+    role = j.get('role', 'chords')
+    H, W = p.shape
+    raw = decode_mask(j.get('mask'), (H, W))
+    brushed = int(raw.sum())
+    m = p.effective(raw, role, j.get('pick'))
+    n = int(m.sum())
+    res = dict(brushed=brushed, counted=n, role=role)
+    if brushed == 0:
+        return jsonify(res)
+    if n:
+        px = p.img[m]
+        avg = px.mean(0)
+        res['avg'] = '#%02x%02x%02x' % tuple(int(v) for v in avg)
+        rgb = tuple(int(v) for v in avg)
+        if ROLES[role]['rhythm']:
+            res['dot'] = '#c8c8c8'
+        else:
+            c = avg * (200 / max(avg.max(), 1)) if avg.max() < 200 else avg
+            res['dot'] = '#%02x%02x%02x' % tuple(int(v) for v in np.clip(c, 0, 255))
+            wl = float(dominant_wavelength(np.array(rgb)))
+            res['wl'] = round(wl, 1)
+            res['thz'] = round(float(thz(wl)), 1)
+            res['hz'] = round(27.5 * 2 ** ((thz(wl) - 384.35) / 55.8), 1)
+            cnt = Counter(p.NOTE[m].tolist())
+            res['notes'] = [dict(note=name(k), midi=int(k), pct=round(100 * c / n, 1),
+                                 hz=round(440 * 2 ** ((k - 69) / 12), 1))
+                            for k, c in cnt.most_common(8) if c / n >= 0.005]
+            if role == 'focal':
+                res['held'] = name(cnt.most_common(1)[0][0])
+                res['accent'] = name(cnt.most_common(1)[0][0] + 12)
+    cols = np.where(m.any(0))[0]
+    if cols.size:
+        res['time'] = [round(4 + cols.min() / W * 52, 1), round(4 + cols.max() / W * 52, 1)]
+    res['no_colour_pct'] = round(100 * (1 - n / brushed), 1)
+    return jsonify(res)
+
+
+@app.route('/api/effective', methods=['POST'])
+def effective():
+    """PNG of the pixels that really make notes for a part (to show while brushing)."""
+    p = proj()
+    j = request.json
+    m = p.effective(decode_mask(j.get('mask'), p.shape), j.get('role', 'chords'), j.get('pick'))
+    a = np.zeros(m.shape + (4,), np.uint8)
+    a[~m] = (0, 0, 0, 200)          # dim what does not count; the note-making pixels show as they are
+    buf = io.BytesIO()
+    Image.fromarray(a, 'RGBA').save(buf, 'PNG', compress_level=1)
+    buf.seek(0)
+    return send_file(buf, mimetype='image/png', max_age=0)
+
+
+@app.route('/api/pixel', methods=['POST'])
+def pixel():
+    """Colour at a point (averaged over a few pixels), for "keep only this colour"."""
+    p = proj()
+    x, y = int(request.json['x']), int(request.json['y'])
+    H, W = p.shape
+    x, y = min(max(x, 0), W - 1), min(max(y, 0), H - 1)
+    c = p.img[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3).mean(0)
+    return jsonify(rgb=[int(v) for v in c])
+
+
+# ---------------------------------------------------------------- jobs
+def job_state():
+    j = {k: JOB[k] for k in ('kind', 'running', 'progress', 'frames', 'eta', 'error', 'result')}
+    j['log'] = JOB['log'][-12:]
+    j['elapsed'] = round(time.time() - JOB['started']) if JOB['started'] else 0
+    return j
+
+
+def start_job(kind, fn):
+    with LOCK:
+        if JOB['running']:
+            return err('A job is already running.')
+        if not pipeline.check_ffmpeg():
+            return err(config.FFMPEG_HELP)
+        p = proj()
+        snap = Project(p.path, copy.deepcopy(p.data))        # work on a copy: you can keep editing
+        snap._img, snap.full_size, snap.H, snap.W = p._img, p.full_size, p.H, p.W
+        snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
+        if not snap.tracks():
+            return err('Mark at least one part first (step 2).')
+        cancel = threading.Event()
+        JOB.update(kind=kind, running=True, log=[], progress=0.0, frames=None, started=time.time(),
+                   eta=None, error=None, result=None, cancel=cancel)
+
+    def log(msg):
+        JOB['log'].append(str(msg))
+
+    def run():
+        try:
+            JOB['result'] = fn(snap, log, cancel)
+            JOB['progress'] = 1.0
+        except InterruptedError:
+            JOB['error'] = 'Cancelled.'
+        except Exception as e:
+            traceback.print_exc()
+            JOB['error'] = f'{type(e).__name__}: {e}'
+        finally:
+            JOB['running'] = False
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(job_state())
+
+
+def read(p, f):
+    path = os.path.join(p.folder, f)
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as fh:
+            return fh.read()
+    return ''
+
+
+@app.route('/api/preview', methods=['POST'])
+def preview():
+    def fn(p, log, cancel):
+        score, frames = pipeline.preview(p, log)
+        JOB['progress'] = 1.0
+        return dict(frames=[os.path.relpath(f, p.folder).replace(os.sep, '/') for f in frames],
+                    audio='preview_mix.wav', report=read(p, 'report.txt'),
+                    description=read(p, 'description.txt'),
+                    tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'],
+                                 file=t['file'], notes=len(t['events']), rhythm=t['rhythm'],
+                                 used=' '.join(name(n) for n in sorted({e['note'] for e in t['events']}))
+                                 if not t['rhythm'] else 'no note')
+                            for t in score['tracks']])
+    return start_job('preview', fn)
+
+
+@app.route('/api/export', methods=['POST'])
+def export():
+    def fn(p, log, cancel):
+        def progress(i, n):
+            JOB['frames'] = [i, n]
+            JOB['progress'] = 0.05 + 0.95 * i / n
+            el = time.time() - t_start[0]
+            JOB['eta'] = round(el / i * (n - i)) if i > 30 else None
+        t_start = [time.time()]
+        log('Preparing notes, stems and audio...')
+        score, _ = pipeline.preview(p, log)
+        JOB['progress'] = 0.05
+        log('Rendering the 4K video (this takes a few minutes)...')
+        t_start[0] = time.time()
+        out = os.path.join(p.out, 'short_4k.mp4')
+        import render_video
+        render_video.full_video(p, score, os.path.join(p.out, 'preview_mix.wav'), out, progress, cancel)
+        log('Done.')
+        return dict(video='short_4k.mp4', description=read(p, 'description.txt'),
+                    report=read(p, 'report.txt'), folder=p.folder)
+    return start_job('export', fn)
+
+
+@app.route('/api/cancel', methods=['POST'])
+def cancel():
+    if JOB['cancel']:
+        JOB['cancel'].set()
+    return jsonify(job_state())
+
+
+@app.route('/api/job')
+def job():
+    return jsonify(job_state())
+
+
+@app.route('/api/final_music', methods=['POST'])
+def final_music():
+    p = proj()
+    f = request.files.get('music')
+    if not f:
+        return err('Choose your music file (WAV or MP3).')
+    ext = os.path.splitext(f.filename)[1].lower() or '.wav'
+    path = p.work('final_music' + ext)
+    f.save(path)
+    try:
+        out = pipeline.replace_audio(p, path)
+    except Exception as e:
+        return err(str(e))
+    return jsonify(video=os.path.basename(out))
+
+
+@app.route('/api/open_folder', methods=['POST'])
+def open_folder():
+    folder = proj().folder
+    try:
+        if os.name == 'nt':
+            os.startfile(folder)
+        elif sys.platform == 'darwin':
+            os.system(f'open "{folder}"')
+        else:
+            os.system(f'xdg-open "{folder}" >/dev/null 2>&1 &')
+    except Exception as e:
+        return err(str(e))
+    return jsonify(ok=True, folder=folder)
+
+
+@app.errorhandler(400)
+def bad(e):
+    return jsonify(error=getattr(e, 'description', str(e))), 400
+
+
+def free_port(start=7860):
+    for port in range(start, start + 50):
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+                return port
+            except OSError:
+                continue
+    return 0
+
+
+def main():
+    port = free_port()
+    url = f'http://127.0.0.1:{port}'
+    print('=' * 60)
+    print(' Zamelody Art-to-Music')
+    print(f' Open {url} in your browser (it should open by itself).')
+    print(' Keep this window open while you work. Close it to quit.')
+    print('=' * 60, flush=True)
+    if not pipeline.check_ffmpeg():
+        print('\nWARNING: ' + config.FFMPEG_HELP + '\n', flush=True)
+    if '--no-browser' not in sys.argv:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    import logging
+    logging.getLogger('werkzeug').setLevel(logging.ERROR)
+    app.run(host='127.0.0.1', port=port, threaded=True, debug=False)
+
+
+if __name__ == '__main__':
+    main()
