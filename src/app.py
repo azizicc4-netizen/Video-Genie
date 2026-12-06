@@ -448,6 +448,44 @@ def name_part():
         return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
 
 
+@app.route('/api/identify', methods=['POST'])
+def identify():
+    """Claude recognises the painting (title, artist, year, museum, emoji). The page fills the fields."""
+    try:
+        return jsonify(namer.identify(proj()))
+    except Exception as e:
+        traceback.print_exc()
+        return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
+
+
+@app.route('/api/describe', methods=['POST'])
+def describe():
+    """Claude picks the emojis and writes the honest sentence; the description keeps the Zamelody template."""
+    import compose
+    import report
+    p = proj()
+    with LOCK:
+        snap = Project(p.path, copy.deepcopy(p.data))
+    snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
+    snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
+    if not snap.tracks():
+        return err('Mark at least one part first (step 2).')
+    try:
+        score = compose.compose(snap)
+        rows, notes, _ = report.analyse(snap, score)
+        cl = namer.describe(snap, rows, notes)
+    except Exception as e:
+        traceback.print_exc()
+        return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
+    cl['fingerprint'] = report.fingerprint(rows, notes)
+    with LOCK:
+        p.data['claude_desc'] = cl
+        p.save()
+        snap.data['claude_desc'] = cl
+    desc, _ = report.write(snap, score, pipeline.warnings_for(snap))
+    return jsonify(description=desc, report=read(snap, 'report.txt'))
+
+
 @app.route('/api/fonts')
 def list_fonts():
     return jsonify(fonts=list(stylemod.fonts()))

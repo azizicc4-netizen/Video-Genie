@@ -114,6 +114,97 @@ def name_part(proj, mask):
     return text[:40]
 
 
+def _ask(content, effort='low', max_tokens=4000):
+    key = api_key()
+    if not key:
+        raise PermissionError('No Claude API key yet.')
+    import anthropic
+    client = anthropic.Anthropic(api_key=key, timeout=180)
+    resp = client.beta.messages.create(
+        model=MODEL, max_tokens=max_tokens,
+        output_config={'effort': effort},
+        betas=['server-side-fallback-2026-07-01'],
+        fallbacks='default',                     # if Opus declines, another model answers
+        messages=[{'role': 'user', 'content': content}],
+    )
+    if resp.stop_reason == 'refusal':
+        raise RuntimeError('Claude did not answer this time. Fill it in yourself.')
+    return ' '.join(b.text for b in resp.content if b.type == 'text').strip()
+
+
+def _json(text):
+    """The JSON object in Claude's answer (it is asked to give only JSON)."""
+    a, b = text.find('{'), text.rfind('}')
+    if a < 0 or b < a:
+        raise RuntimeError('Claude gave an answer the app could not read. Try again.')
+    return json.loads(text[a:b + 1])
+
+
+def _image(img, side=1400):
+    return {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg',
+                                        'data': _jpeg(Image.fromarray(img), side)}}
+
+
+IDENTIFY = """Which painting is this? Reply with JSON only, no other text:
+{"sure": true or false, "title": "...", "artist": "...", "year": "...", "museum": "...", "emoji": "..."}
+
+- title: the usual English title. artist: full name as usually written in English.
+- year: e.g. "1889", "c. 1831", "1830-1832".
+- museum: where the original is kept today, as "Museum name, City". Leave it "" if you are not sure.
+- emoji: one emoji that fits the painting (for the YouTube description).
+- If you do not recognise the painting with confidence, set "sure" to false and leave title, artist,
+  year and museum as "" (still give an emoji). Never guess a title or a museum."""
+
+
+def identify(proj):
+    """Claude recognises the painting: title, artist, year, museum, and an emoji."""
+    d = _json(_ask([_image(proj.img), {'type': 'text', 'text': IDENTIFY}], effort='medium'))
+    out = {k: str(d.get(k) or '').strip()[:120] for k in ('title', 'artist', 'year', 'museum', 'emoji')}
+    out['emoji'] = out['emoji'][:8]
+    out['sure'] = bool(d.get('sure'))
+    return out
+
+
+DESCRIBE = """You help write the YouTube description of a Zamelody Short. The video turns this painting into music:
+each colour's real light frequency becomes a musical note (red/orange light has the lowest frequency, so warm
+colours sound low and blues sound high; black, white and grey have no colour, so no note: they become drums).
+
+Painting: {title}{by}.
+The parts of the painting and what they play:
+{parts}
+
+What the formula did in this painting (facts from the analysis):
+{facts}
+
+Reply with JSON only, no other text:
+{{"emoji": "...", "parts": {{"<part name exactly as above>": "<one emoji>", ...}}, "sentence": "..."}}
+
+- emoji: one emoji that fits this painting, for the first line.
+- parts: one fitting emoji per part (e.g. a part that is a sky at sunset -> 🌅, lightning -> ⚡, a face -> 😱).
+  For a drums part use ⚫.
+- sentence: ONE honest, plain-English sentence (at most 30 words) about what the formula did in THIS painting,
+  for viewers. Use only the facts above; you may name what the parts show. Do not invent notes or claims,
+  do not praise, no hashtags, no emoji."""
+
+
+def describe(proj, rows, facts):
+    lines = []
+    for r in rows:
+        tr = r['track']
+        lines.append(f"- {tr['name']} ({tr['instrument']}): " + (
+            'drums, no note (dark, no colour)' if tr['rhythm'] else
+            f"{r.get('colour', '')} colours, notes {r.get('notes', '')}"))
+    by = f' by {proj.artist}' if proj.artist else ''
+    text = DESCRIBE.format(title=proj.title, by=by, parts='\n'.join(lines),
+                           facts='\n'.join(f'- {f}' for f in facts) or '- nothing unusual')
+    d = _json(_ask([_image(proj.img, 1000), {'type': 'text', 'text': text}], effort='medium'))
+    names = {r['track']['name'].lower(): r['track']['name'] for r in rows}
+    parts = {names[k.lower()].lower(): str(v).strip()[:8] for k, v in (d.get('parts') or {}).items()
+             if k.lower() in names and str(v).strip()}
+    sentence = ' '.join(str(d.get('sentence') or '').split())[:300]
+    return dict(emoji=str(d.get('emoji') or '').strip()[:8], parts=parts, sentence=sentence)
+
+
 def friendly_error(e):
     try:
         import anthropic

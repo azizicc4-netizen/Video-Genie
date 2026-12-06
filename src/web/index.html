@@ -69,7 +69,11 @@
           <label>Emoji<input name="emoji" maxlength="8"></label>
         </div>
         <div id="detailsWarn"></div>
-        <button class="primary" type="button" data-go="2">Next: mark the parts →</button>
+        <div class="row">
+          <button type="button" id="btnIdentify" title="Claude recognises the painting and fills in the details">✨ Recognise this painting</button>
+          <button class="primary" type="button" data-go="2">Next: mark the parts →</button>
+        </div>
+        <p class="hint" id="identifyNote"></p>
       </form>
     </div>
   </div>
@@ -173,6 +177,9 @@
       <audio id="audio" controls preload="none"></audio>
       <h3>Parts → notes</h3>
       <table id="trackTable"></table>
+      <div class="row between"><h3>Report</h3>
+        <button id="btnDescribe3" title="Claude picks the emojis and writes the honest sentence for the YouTube description">✨ Write the description with Claude</button></div>
+      <pre id="descPreview" class="hidden"></pre>
       <h3>Report</h3>
       <pre id="report"></pre>
       <button class="primary" data-go="4">Next: export →</button>
@@ -200,7 +207,8 @@
         <div class="grow">
           <h3>YouTube description</h3>
           <textarea id="desc" rows="20"></textarea>
-          <button id="copyDesc">Copy description</button>
+          <div class="row"><button id="copyDesc">Copy description</button>
+            <button id="btnDescribe" title="Claude picks the emojis and writes the honest sentence (the template stays the same)">✨ Improve with Claude</button></div>
           <h3>Your own music</h3>
           <p class="hint">When your production is ready, put it on the video here (WAV or MP3, 60 s,
             starting at 0:00). The picture is not re-rendered, so it takes seconds.</p>

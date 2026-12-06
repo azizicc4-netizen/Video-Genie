@@ -121,12 +121,24 @@ def analyse(proj, score):
     return rows, notes, best
 
 
+def fingerprint(rows, notes):
+    """Changes when the parts or what the formula did change: then Claude's sentence is out of date."""
+    import hashlib
+    key = '|'.join(f"{r['track']['name']}:{r['track']['instrument']}:{r.get('notes', '')}" for r in rows)
+    return hashlib.sha1((key + '#' + '|'.join(notes)).encode()).hexdigest()[:16]
+
+
 def write(proj, score, warnings=()):
     rows, notes, best = analyse(proj, score)
     p = proj.data
     title, artist, year = proj.title, proj.artist, proj.year
     museum = p.get('museum', '').strip()
-    emoji = p.get('emoji') or '🎨'
+    cl = p.get('claude_desc') or {}
+    fresh = cl.get('fingerprint') == fingerprint(rows, notes)
+    if fresh and cl.get('sentence'):
+        best = cl['sentence']
+    emoji = p.get('emoji') or cl.get('emoji') or '🎨'
+    part_emoji = cl.get('parts') or {}
 
     lines = []
     for row in rows:
@@ -134,7 +146,8 @@ def write(proj, score, warnings=()):
         if tr['rhythm']:
             lines.append(f"⚫ {tr['name']} → {tr['instrument']} (black has no colour, so no note)")
         else:
-            lines.append(f"{tr.get('emoji') or emoji_for(tr['color'])} {tr['name']} → {tr['instrument']}")
+            lines.append(f"{tr.get('emoji') or part_emoji.get(tr['name'].lower()) or emoji_for(tr['color'])} "
+                         f"{tr['name']} → {tr['instrument']}")
     credit = ', '.join(x for x in [artist, f"{title} ({year})" if year else title, museum] if x)
     tags = ' '.join(t for t in [hashtag(title), hashtag(artist) if artist else ''] if len(t) > 1)
     desc = (f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧\n\n"

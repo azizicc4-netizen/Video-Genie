@@ -155,6 +155,10 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - `src/namer.py` – "✨ What is this?" / "✨ Name all": Claude Opus 5.5 looks at the marked area (whole painting
   with the part outlined + a close-up) and gives a short name only (no instrument). The API key is entered once
   in the app and kept in `settings.json` next to the app (never in git). Parts are still marked by hand.
+  Also "✨ Recognise this painting" (step 1: title, artist, year, museum, emoji; leaves them alone if not sure)
+  and "✨ Improve with Claude" for the description: Claude only picks the emojis and writes the one honest
+  sentence from the report's facts; the template stays. Saved as `claude_desc` with a fingerprint, so the
+  sentence is dropped automatically if the parts or notes change. No mood-based key/tempo: notes stay honest.
 - `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
 - `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
 - `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks

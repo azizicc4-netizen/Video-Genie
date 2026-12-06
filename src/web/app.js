@@ -129,6 +129,26 @@ $('#detailsForm').oninput = () => {
   }, 500);
 };
 
+// Claude recognises the painting and fills in the details (the user can still change them)
+$('#btnIdentify').onclick = async () => {
+  if (!(await ensureKey())) return;
+  const b = $('#btnIdentify');
+  b.disabled = true; b.textContent = '✨ Looking…';
+  try {
+    const r = await api('/api/identify', {});
+    const f = $('#detailsForm');
+    let changed = 0;
+    for (const k of ['title', 'artist', 'year', 'museum', 'emoji']) {
+      if (r[k] && f.elements[k].value !== r[k]) { f.elements[k].value = r[k]; changed++; }
+    }
+    if (changed) f.oninput();
+    $('#identifyNote').textContent = r.sure
+      ? `✓ Claude: ${r.title}${r.artist ? ', ' + r.artist : ''}${r.year ? ' (' + r.year + ')' : ''}${r.museum ? ', ' + r.museum : ''}. Please check it.`
+      : 'Claude is not sure which painting this is, so it left the details as they were' + (r.emoji ? ' (it only chose an emoji).' : '.');
+  } catch (e) { toast(e.message, true); if (/API key/.test(e.message)) api('/api/claude', { key: '' }).catch(() => {}); }
+  b.disabled = false; b.textContent = '✨ Recognise this painting';
+};
+
 // ------------------------------------------------------------------ step 2: parts
 function rleToCanvas(rle, tint) {
   const c = document.createElement('canvas');
@@ -828,6 +848,24 @@ function showExport(r) {
 $('#btnOpenFolder').onclick = async () => {
   try { const r = await api('/api/open_folder', {}); toast('Folder: ' + r.folder); } catch (e) { toast(e.message, true); }
 };
+async function describeWithClaude(btn) {
+  await flushSave();
+  if (!(await ensureKey())) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = '✨ Writing…';
+  try {
+    const r = await api('/api/describe', {});
+    $('#desc').value = r.description;
+    $('#descPreview').textContent = r.description;
+    $('#descPreview').classList.remove('hidden');
+    if (r.report) $('#report').textContent = r.report;
+    toast('Done. The description now has Claude\'s emojis and sentence.');
+  } catch (e) { toast(e.message, true); if (/API key/.test(e.message)) api('/api/claude', { key: '' }).catch(() => {}); }
+  btn.disabled = false; btn.textContent = label;
+}
+$('#btnDescribe').onclick = e => describeWithClaude(e.target);
+$('#btnDescribe3').onclick = e => describeWithClaude(e.target);
+
 $('#copyDesc').onclick = async () => {
   try { await navigator.clipboard.writeText($('#desc').value); }
   catch (e) { $('#desc').select(); document.execCommand('copy'); }
