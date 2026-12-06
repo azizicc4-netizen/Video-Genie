@@ -370,6 +370,21 @@ def wand():
     return jsonify(mask=mask_to_rle(region), pixels=int(region.sum()))
 
 
+@app.route('/api/samecolour', methods=['POST'])
+def same_colour():
+    """Every pixel in the whole painting whose colour is close to the colour clicked (connected or not)."""
+    p = proj()
+    j = request.json
+    H, W = p.shape
+    x, y = min(max(int(j['x']), 0), W - 1), min(max(int(j['y']), 0), H - 1)
+    tol = float(j.get('tol', 40))
+    img = p.img.astype(np.float32)
+    seed = img[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3).mean(0)
+    region = ((img - seed) ** 2).sum(-1) <= tol * tol
+    return jsonify(mask=mask_to_rle(region), pixels=int(region.sum()),
+                   rgb=[int(round(v)) for v in seed])
+
+
 @app.route('/api/pixel', methods=['POST'])
 def pixel():
     """Colour at a point (averaged over a few pixels), for "keep only this colour"."""

@@ -394,7 +394,7 @@ function setTool(t) {
   S.tool = t;
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   $('#stage').classList.toggle('accent', t === 'accent');
-  $('#stage').classList.toggle('pick', t === 'pick' || t === 'wand');
+  $('#stage').classList.toggle('pick', t === 'pick' || t === 'wand' || t === 'same');
 }
 $$('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $('#size').oninput = e => { S.size = +e.target.value; $('#sizeVal').textContent = S.size; };
@@ -453,10 +453,11 @@ function imgPos(e) {
 }
 
 // magic wand: the whole connected shape of a similar colour. Alt+click removes it.
-async function wandAt(p, x, y, remove) {
+// same colour: every pixel of the clicked colour in the whole painting. Alt+click removes it.
+async function wandAt(p, x, y, remove, everywhere) {
   try {
     $('#saveState').textContent = 'Selecting…';
-    const r = await api('/api/wand', { x, y, tol: matchTol() });
+    const r = await api(everywhere ? '/api/samecolour' : '/api/wand', { x, y, tol: matchTol() });
     if (!r.pixels) { toast('Nothing found there. Try a higher "Match".'); return; }
     pushUndo(p);
     const [, , , body] = r.mask.split(':');
@@ -496,7 +497,7 @@ stage.addEventListener('pointerdown', e => {
   if (!$('#showMarks').checked || $('#showEff').checked) {
     $('#showMarks').checked = true; $('#showEff').checked = false; applyLayerStyle(); showEffective();
   }
-  if (S.tool === 'wand') { wandAt(p, x, y, e.altKey); return; }
+  if (S.tool === 'wand' || S.tool === 'same') { wandAt(p, x, y, e.altKey, S.tool === 'same'); return; }
   stage.setPointerCapture(e.pointerId);
   pushUndo(p);
   const smart = $('#smart').checked;
@@ -581,6 +582,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'b') setTool('brush');
   else if (k === 'e') setTool('erase');
   else if (k === 'w') setTool('wand');
+  else if (k === 'a') setTool('same');
   else if (k === 's') { $('#smart').checked = !$('#smart').checked; }
   else if (e.key === '[') { S.size = Math.max(4, S.size - 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
   else if (e.key === ']') { S.size = Math.min(400, S.size + 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
