@@ -39,5 +39,20 @@ INSTRUMENTS = [
 ]
 PROGRAM = dict(INSTRUMENTS)
 
+# Sounds for dark parts (black has no colour, so no note: they stay unpitched drums, channel 10).
+# name -> (first hit, second hit) as General MIDI drum keys. 'drums' = the role's own sound (approved).
+DRUMS = [
+    ('drums', None), ('kick drum', (36, 35)), ('deep kick', (35, 35)), ('floor tom', (41, 41)),
+    ('low toms', (41, 43)), ('high toms', (45, 47)), ('bongos', (61, 60)), ('congas', (64, 63)),
+    ('timbales', (66, 65)), ('side stick', (37, 37)), ('hand clap', (39, 39)), ('shaker', (70, 70)),
+    ('tambourine', (54, 54)), ('cowbell', (56, 56)),
+]
+DRUM_KEYS = dict(DRUMS)
+ROLE_DRUMS = {'heartbeat': (36, 35), 'hits': (41, 43)}
+
+
+def drum_keys(instrument, role):
+    return DRUM_KEYS.get(instrument) or ROLE_DRUMS.get(role, (36, 35))
+
 DEFAULT_INSTRUMENT = {'chords': 'strings', 'pad2': 'choir', 'strokes': 'pizzicato',
                       'focal': 'voices', 'heartbeat': 'drums', 'hits': 'drums'}

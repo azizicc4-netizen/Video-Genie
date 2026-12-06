@@ -186,3 +186,5 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   come only from the colours.
 - Per part: **▶** plays a short sample of the chosen instrument on the part's own notes (`/api/sound`), and a
   **volume** slider (0–150 %, saved as `volume`; scales the part in the preview mix, and MIDI CC7 in the stem).
+- Dark parts (heartbeat, drum hits) can choose a **drum sound** (`instruments.DRUMS`: kick, floor tom, bongos,
+  hand clap...; GM drum keys, channel 10). Still no pitched note. 'drums' = the approved sound (36/35, 41/43).

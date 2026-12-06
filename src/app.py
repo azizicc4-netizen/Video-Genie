@@ -29,7 +29,7 @@ import updater
 import namer
 import phone
 from colornote import dominant_wavelength, name, thz
-from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
+from instruments import DEFAULT_INSTRUMENT, DRUMS, INSTRUMENTS, ROLES
 from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle, volume_of,
                      new_project, slug)
 
@@ -164,7 +164,8 @@ def state():
                    project=project_info(p, masks=False) if p else None,
                    roles={k: dict(label=v['label'], help=v['help'], rhythm=v['rhythm'])
                           for k, v in ROLES.items()},
-                   instruments=[n for n, _ in INSTRUMENTS], default_instrument=DEFAULT_INSTRUMENT,
+                   instruments=[n for n, _ in INSTRUMENTS], drums=[n for n, _ in DRUMS],
+                   default_instrument=DEFAULT_INSTRUMENT,
                    job=job_state())
 
 
@@ -538,7 +539,7 @@ def sound():
     import render_audio
     j = request.json
     ins = j.get('instrument', 'strings')
-    if ins not in dict(INSTRUMENTS):
+    if ins not in dict(INSTRUMENTS) and ins not in dict(DRUMS):
         return err('Unknown instrument.')
     role = j.get('role') if j.get('role') in ROLES else 'chords'
     notes = [int(n) for n in (j.get('notes') or [])][:3]

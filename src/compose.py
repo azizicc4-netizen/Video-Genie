@@ -21,6 +21,7 @@ import numpy as np
 from scipy import ndimage
 
 from colornote import name
+from instruments import drum_keys
 
 T0, T1, END = 4.0, 56.0, 60.0          # scan start, scan end, video end (s)
 BPM = 60                               # default: 1 beat = 1 second
@@ -126,16 +127,18 @@ def compose(proj):
                 b_on, b_off = info['on'], info['off']
                 bt = np.ceil(b_on / (b / 2)) * (b / 2)
                 info['beat0'] = float(bt)
+                lub, dub = drum_keys(tr['instrument'], role)
                 while bt < b_off:                  # lub-dub once per beat
-                    add(tr, i, bt, 0.2, 36, 105, None)
-                    add(tr, i, bt + 0.28 * b, 0.2, 35, 75, None)
+                    add(tr, i, bt, 0.2, lub, 105, None)
+                    add(tr, i, bt + 0.28 * b, 0.2, dub, 75, None)
                     bt += b
             elif role == 'hits':
                 beat = b
+                h1, h2 = drum_keys(tr['instrument'], role)
                 for a, b in figures(m, k):
                     tc = t_of_x((a + b) / 2)
-                    add(tr, i, tc, 0.6, 41, 100, (a + b) / 2)
-                    add(tr, i, tc + 0.5 * beat, 0.6, 43, 80, (a + b) / 2)
+                    add(tr, i, tc, 0.6, h1, 100, (a + b) / 2)
+                    add(tr, i, tc + 0.5 * beat, 0.6, h2, 80, (a + b) / 2)
 
     ch = 0
     for tr in tracks:

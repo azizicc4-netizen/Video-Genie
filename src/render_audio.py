@@ -48,14 +48,15 @@ def render_track(tr, end):
 
 def sample(instrument, notes, role='chords', volume=100):
     """A few seconds of one instrument, to hear it: the part's notes one by one, then together."""
-    from instruments import PROGRAM
+    from instruments import PROGRAM, drum_keys
     program = PROGRAM.get(instrument)
     drums = program is None or ROLES[role]['rhythm']
     if drums:
+        a, b = drum_keys(instrument, role)
         if role == 'hits':
-            ev = [(0.1, 0.6, 41, 100), (0.6, 0.6, 43, 80), (1.6, 0.6, 41, 100), (2.1, 0.6, 43, 80)]
+            ev = [(0.1, 0.6, a, 100), (0.6, 0.6, b, 80), (1.6, 0.6, a, 100), (2.1, 0.6, b, 80)]
         else:
-            ev = [(0.1 + i, 0.2, 36, 105) for i in range(3)] + [(0.38 + i, 0.2, 35, 75) for i in range(3)]
+            ev = [(0.1 + i, 0.2, a, 105) for i in range(3)] + [(0.38 + i, 0.2, b, 75) for i in range(3)]
         end = 3.2
     else:
         notes = [int(n) for n in notes if 0 < int(n) < 128][:3] or [60, 64, 67]

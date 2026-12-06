@@ -27,7 +27,8 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
    - **▶** next to the instrument: hear that instrument play this part's own notes. **🔊 Volume**: make a
      part louder or softer (0–150 %) in the preview mix and the video; the MIDI gets the same volume.
    - **Face / focal object**: set the ✦ accent point (e.g. the open mouth).
-   - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note.
+   - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note. Choose its drum
+     sound in *Instrument* (kick, floor tom, bongos, hand clap...); it stays a drum without a note.
    - Parts with the same name become one track. Everything is saved automatically.
 3. **Preview**: **Tempo** (usual 60 BPM; 40–120). **✨ Suggest with Claude** looks at the painting's mood
    and suggests a tempo with a short reason; you choose *Use it* or *No, keep mine*. The line still takes

@@ -287,8 +287,8 @@ function renderPartList() {
     $('.tint', el).style.background = p.tint;
     const role = $('.role', el), ins = $('.instrument', el);
     for (const [k, v] of Object.entries(S.meta.roles)) role.add(new Option(v.label, k));
-    for (const n of S.meta.instruments) ins.add(new Option(n, n));
-    role.value = p.role; ins.value = p.instrument;
+    fillInstruments(ins, p);
+    role.value = p.role;
     $('.name', el).value = p.name;
     $('.phead', el).onclick = e => { if (!e.target.classList.contains('del')) select(i); };
     $('.del', el).onclick = () => delPart(i);
@@ -299,9 +299,9 @@ function renderPartList() {
       const wasDefault = p.instrument === S.meta.default_instrument[p.role];
       p.role = role.value;
       const r = S.meta.roles[p.role];
-      if (r.rhythm) p.instrument = 'drums';
+      if (r.rhythm) { if (!wasRhythm) p.instrument = 'drums'; }
       else if (wasRhythm || wasDefault || p.instrument === 'drums') p.instrument = S.meta.default_instrument[p.role];
-      ins.value = p.instrument;
+      fillInstruments(ins, p);
       updateBody(p); scheduleSave(); fetchStats(p);
     };
     ins.onchange = () => { p.instrument = ins.value; updateHead(p); scheduleSave(); hear(p, $('.hear', el)); };
@@ -326,6 +326,16 @@ function renderPartList() {
     updateBody(p);
   });
   drawAccents();
+}
+
+// dark parts get drum sounds (black = no note); the others get the instruments
+function fillInstruments(sel, p) {
+  const rhythm = S.meta.roles[p.role].rhythm;
+  const list = rhythm ? (S.meta.drums || ['drums']) : S.meta.instruments;
+  if (!list.includes(p.instrument)) p.instrument = rhythm ? 'drums' : S.meta.default_instrument[p.role];
+  sel.innerHTML = '';
+  for (const n of list) sel.add(new Option(rhythm && n === 'drums' ? 'drums (usual)' : n, n));
+  sel.value = p.instrument;
 }
 
 // hear the instrument play this part's own notes (from the formula)
@@ -364,8 +374,7 @@ function updateHead(p) {
 function updateBody(p) {
   const r = S.meta.roles[p.role];
   $('.rolehelp', p.el).textContent = r.help;
-  $('.instrument', p.el).disabled = r.rhythm;
-  $('.hear', p.el).title = r.rhythm ? 'Hear the drums' : "Hear this instrument play this part's notes";
+  $('.hear', p.el).title = r.rhythm ? 'Hear this drum sound (black = no note)' : "Hear this instrument play this part's notes";
   updatePick(p);
   updateHead(p);
   showStats(p);
