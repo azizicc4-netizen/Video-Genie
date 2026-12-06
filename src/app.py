@@ -140,12 +140,18 @@ def project_info(p, masks=True):
                 warnings=pipeline.warnings_for(p),
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
+                yt_title=report_title(p),
                 style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p))
 
 
 def compose_bpm(p):
     import compose
     return compose.bpm_of(p)
+
+
+def report_title(p):
+    import report
+    return report.yt_title(p)
 
 
 def unique_folder(title):
@@ -276,7 +282,7 @@ def download_markings():
 def details():
     p = proj()
     with LOCK:
-        for k in ('title', 'artist', 'year', 'museum', 'emoji'):
+        for k in ('title', 'artist', 'year', 'museum', 'emoji', 'yt_title'):
             if k in request.json:
                 p.data[k] = str(request.json[k]).strip()
         p.save()
@@ -488,11 +494,13 @@ def describe():
         return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
     cl['fingerprint'] = report.fingerprint(rows, notes)
     with LOCK:
+        if cl.get('title'):                       # Claude's title goes in the title box; the owner can change it
+            p.data['yt_title'] = snap.data['yt_title'] = cl['title']
         p.data['claude_desc'] = cl
         p.save()
         snap.data['claude_desc'] = cl
     desc, _ = report.write(snap, score, pipeline.warnings_for(snap))
-    return jsonify(description=desc, report=read(snap, 'report.txt'))
+    return jsonify(description=desc, report=read(snap, 'report.txt'), yt_title=report.yt_title(snap))
 
 
 @app.route('/api/phone', methods=['POST'])
@@ -660,7 +668,7 @@ def preview():
             levels = {}
         return dict(frames=[os.path.relpath(f, p.folder).replace(os.sep, '/') for f in frames],
                     audio='preview_mix.wav', report=read(p, 'report.txt'),
-                    description=read(p, 'description.txt'),
+                    description=read(p, 'description.txt'), yt_title=report_title(p),
                     tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'],
                                  file=t['file'], notes=len(t['events']), rhythm=t['rhythm'],
                                  volume=t.get('volume', 100), level=levels.get(t['file'], 0.0),
@@ -688,7 +696,7 @@ def export():
         import render_video
         render_video.full_video(p, score, os.path.join(p.out, 'preview_mix.wav'), out, progress, cancel)
         log('Done.')
-        return dict(video='short_4k.mp4', description=read(p, 'description.txt'),
+        return dict(video='short_4k.mp4', description=read(p, 'description.txt'), yt_title=report_title(p),
                     report=read(p, 'report.txt'), folder=p.folder)
     return start_job('export', fn)
 

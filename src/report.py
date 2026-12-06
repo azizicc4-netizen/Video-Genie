@@ -128,6 +128,19 @@ def fingerprint(rows, notes):
     return hashlib.sha1((key + '#' + '|'.join(notes)).encode()).hexdigest()[:16]
 
 
+def yt_title(proj):
+    """The YouTube title: the owner's own (or Claude's suggestion, which he can change), else the template."""
+    own = ' '.join(str(proj.data.get('yt_title') or '').split())
+    if own:
+        return own[:100]
+    artist, title = proj.artist, proj.title
+    emoji = proj.data.get('emoji') or (proj.data.get('claude_desc') or {}).get('emoji') or '🎨'
+    t = f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧"
+    if len(t) > 100:
+        t = f"What does {title} sound like? {emoji}🎧"
+    return t[:100]
+
+
 def write(proj, score, warnings=()):
     rows, notes, best = analyse(proj, score)
     p = proj.data
@@ -161,6 +174,8 @@ def write(proj, score, warnings=()):
             + f"{tags} #ArtToMusic #Sonification #Synesthesia #Zamelody #Shorts\n")
     with open(os.path.join(proj.out, 'description.txt'), 'w', encoding='utf-8') as f:
         f.write(desc)
+    with open(os.path.join(proj.out, 'title.txt'), 'w', encoding='utf-8') as f:
+        f.write(yt_title(proj) + '\n')
 
     W = 22
     rep = [f"ZAMELODY REPORT: {title}" + (f" by {artist}" if artist else '') + (f" ({year})" if year else ''),

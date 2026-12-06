@@ -221,7 +221,7 @@
       <h3>Parts → notes</h3>
       <table id="trackTable"></table>
       <div class="row between"><h3>YouTube description</h3>
-        <button id="btnDescribe3" title="Claude picks the emojis and writes the honest sentence for the YouTube description">✨ Write the description with Claude</button></div>
+        <button id="btnDescribe3" title="Claude suggests a title, picks the emojis and writes the honest sentence">✨ Title + description with Claude</button></div>
       <pre id="descPreview" class="hidden"></pre>
       <h3>Report</h3>
       <pre id="report"></pre>
@@ -248,10 +248,15 @@
       <div class="cols">
         <video id="video" controls preload="metadata"></video>
         <div class="grow">
+          <h3>YouTube title</h3>
+          <div class="row titleRow"><input id="ytTitle" maxlength="100" placeholder="What does … sound like? 🎧">
+            <button id="copyTitle">Copy title</button></div>
+          <p class="hint"><span id="ytLen">0</span>/100 characters (short titles work best on Shorts). Type your own,
+            or let Claude suggest one with ✨ below. Empty = the usual title.</p>
           <h3>YouTube description</h3>
           <textarea id="desc" rows="20"></textarea>
           <div class="row"><button id="copyDesc">Copy description</button>
-            <button id="btnDescribe" title="Claude picks the emojis and writes the honest sentence (the template stays the same)">✨ Improve with Claude</button></div>
+            <button id="btnDescribe" title="Claude suggests a title, picks the emojis and writes the honest sentence (the template stays the same)">✨ Title + description with Claude</button></div>
           <h3>Your own music</h3>
           <p class="hint">When your production is ready, put it on the video here (WAV or MP3, 60 s,
             starting at 0:00). The picture is not re-rendered, so it takes seconds.</p>

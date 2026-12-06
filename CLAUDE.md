@@ -194,3 +194,7 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - Style option **"Big text at the top"** (`heading`: 'title' = approved default, or 'footer'): the owner may put
   the method line in the title's place (same font/size rules); the gold line then reads "Title · Artist · Year"
   and the bottom line is not shown twice.
+- **YouTube title** (step 4, above the description; also shown in step 3 after the preview): saved as `yt_title`
+  and written to `title.txt`. Empty = "What does [Artist]'s [Title] sound like? [emoji]🎧". "✨ Title + description
+  with Claude" also suggests a title (≤ 70 chars, names the painting, honest, no hashtags); he can change it.
+- The app looks for a new version as soon as the page opens (then every 15 min).

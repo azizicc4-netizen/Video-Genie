@@ -201,3 +201,6 @@ textarea { font-size: 13px; }
   padding: 5px 0; }
 .mixRow input { width: 100%; }
 .mixRow .muted { font-size: 12px; }
+
+/* YouTube title */
+.titleRow input { flex: 1; min-width: 0; font-size: 15px; }

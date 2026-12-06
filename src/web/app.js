@@ -102,6 +102,7 @@ async function openProject(promise) {
     refresh();
     if (info.has_video) showExport({ video: 'short_4k.mp4', description: info.description });
     else $('#desc').value = info.description || '';
+    showTitle(info.yt_title);
     go(info.data.parts.length ? 2 : 1);
     if (!info.data.parts.length) toast('Painting opened. Check the details, then go to step 2.');
   } catch (e) { toast(e.message, true); }
@@ -908,6 +909,9 @@ function showPreview(r) {
       <td>${esc(t.name)}</td><td>${esc(t.instrument)}</td><td>${esc(t.used)}</td><td>${t.notes}</td><td class="muted">${esc(t.file)}.mid</td></tr>`).join('');
   $('#report').textContent = r.report;
   $('#desc').value = r.description;
+  showTitle(r.yt_title);
+  $('#descPreview').textContent = (r.yt_title ? 'TITLE: ' + r.yt_title + '\n\n' : '') + (r.description || '');
+  $('#descPreview').classList.remove('hidden');
   $('#previewOut').classList.remove('hidden');
   showMixer(r.tracks, v);
 }
@@ -985,6 +989,7 @@ $('#audio').onplay = () => mixStop();
 function showExport(r) {
   $('#video').src = `/files/${r.video}?${Date.now()}`;
   if (r.description) $('#desc').value = r.description;
+  showTitle(r.yt_title);
   $('#exportOut').classList.remove('hidden');
 }
 $('#btnOpenFolder').onclick = async () => {
@@ -998,15 +1003,44 @@ async function describeWithClaude(btn) {
   try {
     const r = await api('/api/describe', {});
     $('#desc').value = r.description;
-    $('#descPreview').textContent = r.description;
+    showTitle(r.yt_title);
+    $('#descPreview').textContent = (r.yt_title ? 'TITLE: ' + r.yt_title + '\n\n' : '') + r.description;
     $('#descPreview').classList.remove('hidden');
     if (r.report) $('#report').textContent = r.report;
-    toast('Done. The description now has Claude\'s emojis and sentence.');
+    toast('Done: Claude\'s title, emojis and sentence. You can still change them.');
   } catch (e) { toast(e.message, true); if (/API key/.test(e.message)) api('/api/claude', { key: '' }).catch(() => {}); }
   btn.disabled = false; btn.textContent = label;
 }
 $('#btnDescribe').onclick = e => describeWithClaude(e.target);
 $('#btnDescribe3').onclick = e => describeWithClaude(e.target);
+
+// the YouTube title: the owner's own text, Claude's suggestion, or the usual title when empty
+function showTitle(t) {
+  if (t === undefined || document.activeElement === $('#ytTitle')) return;
+  $('#ytTitle').value = t || '';
+  $('#ytLen').textContent = $('#ytTitle').value.length;
+}
+let titleTimer;
+$('#ytTitle').oninput = () => {
+  $('#ytLen').textContent = $('#ytTitle').value.length;
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(async () => {
+    try {
+      const info = await api('/api/details', { yt_title: $('#ytTitle').value });
+      S.info.data = info.data;
+    } catch (e) { toast(e.message, true); }
+  }, 500);
+};
+$('#ytTitle').onblur = async () => {
+  if ($('#ytTitle').value.trim()) return;
+  clearTimeout(titleTimer);
+  try { const info = await api('/api/details', { yt_title: '' }); S.info.data = info.data; showTitle(info.yt_title); } catch (e) {}
+};
+$('#copyTitle').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#ytTitle').value); }
+  catch (e) { $('#ytTitle').select(); document.execCommand('copy'); }
+  toast('Title copied.');
+};
 
 $('#copyDesc').onclick = async () => {
   try { await navigator.clipboard.writeText($('#desc').value); }
@@ -1059,7 +1093,9 @@ $('#btnUpdate').onclick = async () => {
   }, 1000);
 };
 setInterval(pollUpdate, 5 * 60 * 1000);
-setTimeout(pollUpdate, 4000);
+setTimeout(async () => {                    // look for a new version as soon as the app opens
+  try { showUpdate(await api('/api/update?check=1')); } catch (e) { /* offline */ }
+}, 4000);
 
 // ------------------------------------------------------------------ open on the phone
 $('#btnPhone').onclick = async () => {

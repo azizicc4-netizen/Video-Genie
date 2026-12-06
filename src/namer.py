@@ -177,8 +177,12 @@ What the formula did in this painting (facts from the analysis):
 {facts}
 
 Reply with JSON only, no other text:
-{{"emoji": "...", "parts": {{"<part name exactly as above>": "<one emoji>", ...}}, "sentence": "..."}}
+{{"title": "...", "emoji": "...", "parts": {{"<part name exactly as above>": "<one emoji>", ...}}, "sentence": "..."}}
 
+- title: the YouTube Shorts title, at most 70 characters. It must name the painting (and the artist if there
+  is room) and make people curious to hear it, e.g. "What does The Scream sound like? 😱🎧" or
+  "I turned Van Gogh's Starry Night into music 🎧". Honest: no false claims, no "you won't believe",
+  no hashtags, at most two emoji.
 - emoji: one emoji that fits this painting, for the first line.
 - parts: one fitting emoji per part (e.g. a part that is a sky at sunset -> 🌅, lightning -> ⚡, a face -> 😱).
   For a drums part use ⚫.
@@ -202,7 +206,8 @@ def describe(proj, rows, facts):
     parts = {names[k.lower()].lower(): str(v).strip()[:8] for k, v in (d.get('parts') or {}).items()
              if k.lower() in names and str(v).strip()}
     sentence = ' '.join(str(d.get('sentence') or '').split())[:300]
-    return dict(emoji=str(d.get('emoji') or '').strip()[:8], parts=parts, sentence=sentence)
+    title = ' '.join(str(d.get('title') or '').split())[:100]
+    return dict(emoji=str(d.get('emoji') or '').strip()[:8], parts=parts, sentence=sentence, title=title)
 
 
 TEMPO = """This painting will become music for a 60-second YouTube Short. The notes come only from the
