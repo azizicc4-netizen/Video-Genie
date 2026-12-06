@@ -210,14 +210,19 @@
       <div class="frames" id="frames"></div>
       <h3>Preview music <span class="muted">(General MIDI sound, −14 LUFS)</span></h3>
       <audio id="audio" controls preload="none"></audio>
+    </div>
+    <div id="mixBox" class="hidden">
       <div class="mixer">
         <div class="row between"><h3>🎚 Mixer: the volume of each instrument</h3>
           <div class="row"><button class="primary" id="mixPlay">▶ Play with these volumes</button>
             <button id="mixReset" title="Every instrument back to 100%">↺ All 100%</button></div></div>
         <div id="mixRows"></div>
-        <p class="hint">Move a slider while it plays: you hear it at once. The volumes are saved, and the export
-          (music + video) uses them. <span id="mixPos"></span></p>
+        <p class="hint">Move a slider while it plays: you hear it at once. The volumes are saved, the preview music
+          above is made again with them, and the export (music + video) uses them. <span id="mixPos"></span>
+          <b id="mixState"></b></p>
       </div>
+    </div>
+    <div id="previewOut2" class="hidden">
       <h3>Parts → notes</h3>
       <table id="trackTable"></table>
       <div class="row between"><h3>YouTube description</h3>

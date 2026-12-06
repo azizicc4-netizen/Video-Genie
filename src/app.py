@@ -725,6 +725,40 @@ def export():
     return start_job('export', fn)
 
 
+MIX_LOCK = threading.Lock()
+
+
+@app.route('/api/mixer')
+def mixer():
+    """The mixer of the last preview, with the saved volumes (so it is there again after reopening)."""
+    import render_audio
+    p = proj()
+    tracks = p.tracks()
+    levels = render_audio.stems_for(p, tracks)
+    if levels is None:
+        return jsonify(tracks=None)
+    return jsonify(tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'], file=t['file'],
+                                volume=t['volume'], level=levels[t['file']]) for t in tracks])
+
+
+@app.route('/api/remix', methods=['POST'])
+def remix():
+    """The volumes changed: make preview_mix.wav again from the stems, so the preview music has the mix too."""
+    import render_audio
+    if JOB['running']:
+        return err('Please wait until the current job has finished.')
+    p = proj()
+    with MIX_LOCK:
+        try:
+            render_audio.remix(p, p.tracks())
+        except FileNotFoundError as e:
+            return err(str(e))
+        except Exception as e:
+            traceback.print_exc()
+            return err(f'Could not mix: {e}')
+    return jsonify(audio='preview_mix.wav')
+
+
 @app.route('/api/video_state')
 def video_state():
     return jsonify(outdated=video_outdated(proj()))

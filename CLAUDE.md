@@ -202,3 +202,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - Before a preview/export job the page saves everything still waiting (parts, style, tempo, title). After an
   export the settings' fingerprint goes in `work/video_fp.txt`; step 4 warns "the video below is the old one"
   when anything that changes the video was edited since.
+- The mixer comes back with the saved volumes when a painting is reopened (`/api/mixer`, if the last preview's stems
+  still match the parts). 1.5 s after a slider stops, the volumes are saved and `preview_mix.wav` is rebuilt from the
+  stems (`/api/remix`, `render_audio.remix`, same result as a full render), so the preview music has the mix too.

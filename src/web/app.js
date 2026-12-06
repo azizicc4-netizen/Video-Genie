@@ -44,7 +44,7 @@ function go(n) {
   $(`#step${n}`).classList.remove('hidden');
   if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
   if (n !== 2) flushSave();
-  if (n === 3) flushSave().then(() => { loadStyle(); loadTempo(); });
+  if (n === 3) flushSave().then(() => { loadStyle(); loadTempo(); loadMixer(); });
   if (n === 4) flushAll().then(checkVideo);
 }
 $$('#steps button').forEach(b => b.onclick = () => go(+b.dataset.step));
@@ -96,6 +96,9 @@ async function openProject(promise) {
     S.parts = []; S.sel = -1; S.undo = []; S.redo = []; S.pix = null;
     $('#layers').innerHTML = '';
     $('#previewOut').classList.add('hidden');
+    $('#previewOut2').classList.add('hidden');
+    $('#mixBox').classList.add('hidden');
+    mixStop();
     $('#exportOut').classList.add('hidden');
     $('#previewStatus').textContent = '';
     $('#exportStatus').textContent = '';
@@ -754,6 +757,7 @@ window.addEventListener('beforeunload', e => { if (S.saveTimer) { save(); e.prev
 // ------------------------------------------------------------------ jobs
 async function flushAll() {
   // style, tempo and title are saved a moment after a change: save them now, before a job reads them
+  if (typeof remixTimer !== 'undefined' && remixTimer) { clearTimeout(remixTimer); remixTimer = null; }
   await flushSave();
   if (typeof ST !== 'undefined' && ST.timer) { clearTimeout(ST.timer); ST.timer = null; try { await saveStyle(); } catch (e) {} }
   if (bpmTimer) { clearTimeout(bpmTimer); bpmTimer = null; await saveBpm(+$('#bpm').value); }
@@ -934,6 +938,7 @@ function showPreview(r) {
   $('#descPreview').textContent = (r.yt_title ? 'TITLE: ' + r.yt_title + '\n\n' : '') + (r.description || '');
   $('#descPreview').classList.remove('hidden');
   $('#previewOut').classList.remove('hidden');
+  $('#previewOut2').classList.remove('hidden');
   showMixer(r.tracks, v);
 }
 
@@ -944,6 +949,9 @@ function partsOfTrack(t) {
 }
 function showMixer(tracks, v) {
   mixStop();
+  if (!tracks) { $('#mixBox').classList.add('hidden'); return; }
+  $('#mixBox').classList.remove('hidden');
+  $('#mixState').textContent = '';
   MIX.tracks = tracks; MIX.buffers = {}; MIX.v = v;
   $('#mixRows').innerHTML = tracks.map((t, i) => `<div class="mixRow">
       <span class="dot" style="display:inline-block;background:${hex(t.color)}"></span>
@@ -963,6 +971,37 @@ function setMixVolume(i, vol) {
     if (p.el) { $('.vol', p.el).value = vol; $('.volVal', p.el).textContent = vol + '%'; }
   }
   scheduleSave();
+  remixSoon();
+}
+// after the sliders stop moving: save, then make the preview music again with the new volumes
+let remixTimer;
+function remixSoon() {
+  $('#mixState').textContent = '';
+  clearTimeout(remixTimer);
+  remixTimer = setTimeout(async () => {
+    remixTimer = null;
+    $('#mixState').textContent = 'Saving the mix…';
+    try {
+      await flushSave();
+      const r = await api('/api/remix', {});
+      const a = $('#audio'), playing = !a.paused;
+      a.src = `/files/${r.audio}?${Date.now()}`;
+      if (playing) a.play().catch(() => {});
+      $('#mixState').textContent = '✓ Mix saved';
+    } catch (e) { $('#mixState').textContent = '⚠ ' + e.message; }
+  }, 1500);
+}
+async function loadMixer() {
+  if (!S.info || MIX.tracks.length && !$('#mixBox').classList.contains('hidden')) return;
+  try {
+    const r = await (await fetch('/api/mixer')).json();
+    if (r.tracks) {
+      showMixer(r.tracks, Date.now());
+      $('#audio').src = `/files/preview_mix.wav?${Date.now()}`;
+      $('#previewOut').classList.remove('hidden');
+      $('#frames').innerHTML = '<p class="hint">Click “Make preview” to see the test frames again.</p>';
+    }
+  } catch (e) {}
 }
 function mixGain(t) {
   const total = MIX.tracks.reduce((s, x) => s + (x.level || 0), 0) || 1;

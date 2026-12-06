@@ -96,7 +96,12 @@ def run(proj, score, log=print):
     import json
     with open(proj.work('levels.json'), 'w') as f:      # for the live mixer on the page
         json.dump(levels, f)
-    mix /= max(np.abs(mix).max(), 1e-6) / 0.9
+    return finish_mix(proj, mix)
+
+
+def finish_mix(proj, mix):
+    """Normalise, fade out, light reverb, YouTube loudness -> preview_mix.wav."""
+    mix = mix / (max(np.abs(mix).max(), 1e-6) / 0.9)
     # quiet ending: fade the last 2.5 s
     n = int(2.5 * SR)
     mix[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
@@ -108,6 +113,34 @@ def run(proj, score, log=print):
                     'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '44100', '-c:a', 'pcm_s16le', out],
                    check=True, **no_window())
     return out
+
+
+def stems_for(proj, tracks):
+    """The stems made by the last preview that still match the parts: {file: level}. None if out of date."""
+    import json
+    try:
+        with open(proj.work('levels.json')) as f:
+            levels = json.load(f)
+    except (OSError, ValueError):
+        return None
+    sdir = os.path.join(proj.out, 'stems')
+    if not tracks or any(t['file'] not in levels or not os.path.exists(os.path.join(sdir, t['file'] + '.wav'))
+                         for t in tracks):
+        return None
+    return levels
+
+
+def remix(proj, tracks):
+    """Only the volumes changed: mix the saved stems again (a few seconds, no new notes)."""
+    levels = stems_for(proj, tracks)
+    if levels is None:
+        raise FileNotFoundError('Make the preview again first (the parts changed).')
+    mix = None
+    for t in tracks:
+        _, a = wavfile.read(os.path.join(proj.out, 'stems', t['file'] + '.wav'))
+        a = a.astype(np.float32) / 0.9 * levels[t['file']] * t.get('volume', 100) / 100
+        mix = a if mix is None else mix + a
+    return finish_mix(proj, mix)
 
 
 def no_window():
