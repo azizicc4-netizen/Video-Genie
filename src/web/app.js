@@ -834,6 +834,7 @@ async function loadStyle() {
   const st = S.info.style || {};
   for (const el of $$('#styleForm [data-k]')) {
     const k = el.dataset.k;
+    if (el.classList.contains('plain')) { el.value = st[k] || 'title'; continue; }
     if (el.tagName === 'SELECT') {
       const list = ST.fonts.includes(st[k]) ? ST.fonts : [st[k], ...ST.fonts];
       el.innerHTML = list.map(f => `<option${f === st[k] ? ' selected' : ''}>${esc(f)}</option>`).join('');

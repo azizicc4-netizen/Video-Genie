@@ -20,6 +20,7 @@ DEFAULTS = dict(
     artist_font='Inter Medium', artist_color='#F4D35E',      # also the "NOW PLAYING" heading
     text_font='Inter', text_color='#FFFFFF',                  # intro lines, legend, NOW PLAYING rows
     footer=FOOTER, footer_font='Inter', footer_color='#C8C8C8',
+    heading='title',          # the big text at the top: 'title' (painting title) or 'footer' (the method line)
 )
 
 BUNDLED = {
@@ -67,6 +68,8 @@ def clean(st):
             v = v.upper()
         elif k == 'footer':
             v = v.strip()[:160]
+        elif k == 'heading' and v not in ('title', 'footer'):
+            continue
         out[k] = v
     return out
 

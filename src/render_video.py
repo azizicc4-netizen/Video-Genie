@@ -90,6 +90,7 @@ class Renderer:
         self.c_text = stylemod.rgb(st['text_color'])
         self.c_footer = stylemod.rgb(st['footer_color'])
         self.p_title = stylemod.font_path(st['title_font'], config.FONT_TITLE)
+        self.method_on_top = st.get('heading') == 'footer' and bool(st['footer'])
         self.p_artist = stylemod.font_path(st['artist_font'], config.FONT_MEDIUM)
         if st['text_font'] == 'Inter':          # the approved mix of Inter weights
             reg, med, semi = config.FONT_REGULAR, config.FONT_MEDIUM, config.FONT_SEMIBOLD
@@ -141,8 +142,12 @@ class Renderer:
         base[self.PY:self.PY + self.PH, self.PX:self.PX + self.PW] = self.paint
         top = Image.new('RGB', (FW, self.PY), self.bg)
         d = ImageDraw.Draw(top)
-        self._title(d, self.proj.title.upper(), 215 + self.dy)
-        sub = self.proj.artist_line
+        if self.method_on_top:         # the owner's choice: the method line as the big text
+            self._title(d, self.st['footer'].upper(), 215 + self.dy)
+            sub = '  ·  '.join(x for x in [self.proj.title, self.proj.artist, self.proj.year] if x)
+        else:
+            self._title(d, self.proj.title.upper(), 215 + self.dy)
+            sub = self.proj.artist_line
         text_c(d, 525 + self.dy, sub, fit_font(d, sub, self.p_artist, 92, FW - 200), self.c_artist)
         base[:self.PY] = np.asarray(top).astype(np.float32)
         self.base = base
@@ -256,7 +261,7 @@ class Renderer:
         """The user's line about the method, just under the text block, where the top of the painting
         has melted into the background (always above the Shorts buttons at the bottom)."""
         txt = self.st['footer']
-        if not txt:
+        if not txt or self.method_on_top:              # already shown as the big text
             return None
         im = Image.new('RGBA', (FW, 200), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)

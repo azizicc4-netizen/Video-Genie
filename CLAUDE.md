@@ -191,3 +191,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - **Mixer** (step 3, after the preview): the page plays the WAV stems together with Web Audio, one gain per
   track (levels from `work/levels.json`), so volume changes are heard live; they are saved as the parts' `volume`.
   Stems are rendered at volume 100 (for the owner's production); the volume only scales them in the mix.
+- Style option **"Big text at the top"** (`heading`: 'title' = approved default, or 'footer'): the owner may put
+  the method line in the title's place (same font/size rules); the gold line then reads "Title · Artist · Year"
+  and the bottom line is not shown twice.
