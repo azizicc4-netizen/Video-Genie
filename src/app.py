@@ -405,7 +405,7 @@ STYLE_LOCK = threading.Lock()
 def update():
     """GET: is a newer version out? POST: install it, then restart (Zamelody.bat starts the app again)."""
     if request.method == 'GET':
-        if request.args.get('check'):
+        if request.args.get('check') or not updater.STATE['checked']:
             updater.check()
         return jsonify(updater.STATE)
     if JOB['running']:
