@@ -91,7 +91,7 @@ async function openProject(promise) {
   try {
     await flushSave();
     const info = await promise;
-    S.parts = []; S.sel = -1; S.undo = [];
+    S.parts = []; S.sel = -1; S.undo = []; S.redo = []; S.pix = null;
     $('#layers').innerHTML = '';
     $('#previewOut').classList.add('hidden');
     $('#exportOut').classList.add('hidden');
@@ -226,10 +226,11 @@ function renderPartList() {
     $('.name', el).oninput = e => { p.name = e.target.value; updateHead(p); scheduleSave(); };
     role.onchange = () => {
       const wasRhythm = S.meta.roles[p.role].rhythm;
+      const wasDefault = p.instrument === S.meta.default_instrument[p.role];
       p.role = role.value;
       const r = S.meta.roles[p.role];
       if (r.rhythm) p.instrument = 'drums';
-      else if (wasRhythm || p.instrument === 'drums') p.instrument = S.meta.default_instrument[p.role];
+      else if (wasRhythm || wasDefault || p.instrument === 'drums') p.instrument = S.meta.default_instrument[p.role];
       ins.value = p.instrument;
       updateBody(p); scheduleSave(); fetchStats(p);
     };
@@ -365,6 +366,8 @@ function delPart(i) {
   p.canvas.remove();
   S.parts.splice(i, 1);
   S.undo = S.undo.filter(u => u.part !== p);
+  S.redo = (S.redo || []).filter(u => u.part !== p);
+  updateUndoButtons();
   renderPartList();
   select(Math.min(i, S.parts.length - 1));
   scheduleSave();
@@ -390,16 +393,87 @@ function setTool(t) {
   S.tool = t;
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   $('#stage').classList.toggle('accent', t === 'accent');
-  $('#stage').classList.toggle('pick', t === 'pick');
+  $('#stage').classList.toggle('pick', t === 'pick' || t === 'wand');
 }
 $$('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
 $('#size').oninput = e => { S.size = +e.target.value; $('#sizeVal').textContent = S.size; };
+$('#match').oninput = e => { $('#matchVal').textContent = e.target.value; };
+const matchTol = () => +$('#match').value;
+
+// the painting's own pixels, for the smart brush
+function paintPixels() {
+  if (S.pix && S.pix.w === S.W) return S.pix.data;
+  const img = $('#paint'), c = document.createElement('canvas');
+  c.width = S.W; c.height = S.H;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, S.W, S.H);
+  S.pix = { w: S.W, data: ctx.getImageData(0, 0, S.W, S.H).data };
+  return S.pix.data;
+}
+function avgColor(x, y) {
+  const d = paintPixels(), c = [0, 0, 0];
+  let n = 0;
+  for (let yy = Math.max(0, Math.round(y) - 2); yy <= Math.min(S.H - 1, Math.round(y) + 2); yy++)
+    for (let xx = Math.max(0, Math.round(x) - 2); xx <= Math.min(S.W - 1, Math.round(x) + 2); xx++) {
+      const i = (yy * S.W + xx) * 4; c[0] += d[i]; c[1] += d[i + 1]; c[2] += d[i + 2]; n++;
+    }
+  return c.map(v => v / n);
+}
+
+// undo / redo: whole-mask snapshots of one part
+function snapshot(p) { return { part: p, data: p.canvas.getContext('2d').getImageData(0, 0, S.W, S.H) }; }
+function pushUndo(p) {
+  S.undo.push(snapshot(p));
+  if (S.undo.length > 10) S.undo.shift();
+  S.redo = [];
+  updateUndoButtons();
+}
+function restore(from, to) {
+  const u = from.pop();
+  if (!u || !S.parts.includes(u.part)) { updateUndoButtons(); return; }
+  to.push(snapshot(u.part));
+  u.part.canvas.getContext('2d').putImageData(u.data, 0, 0);
+  u.part.dirty = true;
+  fetchStats(u.part); scheduleSave(); updateUndoButtons();
+}
+function doUndo() { restore(S.undo, S.redo = S.redo || []); }
+function doRedo() { restore(S.redo = S.redo || [], S.undo); }
+function updateUndoButtons() {
+  $('#undo').disabled = !S.undo.length;
+  $('#redo').disabled = !(S.redo && S.redo.length);
+}
+$('#undo').onclick = doUndo;
+$('#redo').onclick = doRedo;
 
 const stage = $('#stage');
 function imgPos(e) {
   const r = stage.getBoundingClientRect();
   return [(e.clientX - r.left) / r.width * S.W, (e.clientY - r.top) / r.height * S.H];
 }
+
+// magic wand: the whole connected shape of a similar colour. Alt+click removes it.
+async function wandAt(p, x, y, remove) {
+  try {
+    $('#saveState').textContent = 'Selecting…';
+    const r = await api('/api/wand', { x, y, tol: matchTol() });
+    if (!r.pixels) { toast('Nothing found there. Try a higher "Match".'); return; }
+    pushUndo(p);
+    const [, , , body] = r.mask.split(':');
+    const ctx = p.canvas.getContext('2d');
+    const im = ctx.getImageData(0, 0, S.W, S.H), d32 = new Uint32Array(im.data.buffer);
+    const [cr, cg, cb] = rgb(p.tint), val = (255 << 24) | (cb << 16) | (cg << 8) | cr;
+    let pos = 0, on = false;
+    for (const s of body.split(',')) {
+      const n = +s;
+      if (on) d32.fill(remove ? 0 : val, pos, pos + n);
+      pos += n; on = !on;
+    }
+    ctx.putImageData(im, 0, 0);
+    p.dirty = true; fetchStats(p); scheduleSave();
+    toast(`${remove ? 'Removed' : 'Added'} ${r.pixels.toLocaleString()} pixels.`);
+  } catch (err) { toast(err.message, true); }
+}
+
 let drawing = null;
 stage.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
@@ -421,11 +495,18 @@ stage.addEventListener('pointerdown', e => {
   if (!$('#showMarks').checked || $('#showEff').checked) {
     $('#showMarks').checked = true; $('#showEff').checked = false; applyLayerStyle(); showEffective();
   }
+  if (S.tool === 'wand') { wandAt(p, x, y, e.altKey); return; }
   stage.setPointerCapture(e.pointerId);
-  const ctx = p.canvas.getContext('2d');
-  S.undo.push({ part: p, data: ctx.getImageData(0, 0, S.W, S.H) });
-  if (S.undo.length > 8) S.undo.shift();
-  drawing = { p, ctx, x, y };
+  pushUndo(p);
+  const smart = $('#smart').checked;
+  let ctx = p.canvas.getContext('2d');
+  if (smart) {                       // draw the stroke on a scratch layer, keep only matching colours at the end
+    const t = $('#tmpStroke');
+    t.width = S.W; t.height = S.H;
+    t.classList.remove('hidden');
+    ctx = t.getContext('2d');
+  }
+  drawing = { p, ctx, x, y, smart, seed: smart ? avgColor(x, y) : null, box: [x, y, x, y] };
   stroke(x, y);
 });
 stage.addEventListener('pointermove', e => {
@@ -436,7 +517,7 @@ stage.addEventListener('pointermove', e => {
   c.style.width = c.style.height = d + 'px';
   c.style.left = (e.clientX - r.left) + 'px';
   c.style.top = (e.clientY - r.top) + 'px';
-  c.style.borderColor = S.tool === 'erase' ? '#ff6b5b' : '#fff';
+  c.style.borderColor = S.tool === 'erase' ? '#ff6b5b' : $('#smart').checked ? '#f4d35e' : '#fff';
   if (!drawing) return;
   const [x, y] = imgPos(e);
   stroke(x, y);
@@ -444,37 +525,62 @@ stage.addEventListener('pointermove', e => {
 stage.addEventListener('pointerleave', () => { $('#cursor').style.display = 'none'; });
 function stroke(x, y) {
   const { ctx, p } = drawing;
-  ctx.globalCompositeOperation = S.tool === 'erase' ? 'destination-out' : 'source-over';
-  ctx.strokeStyle = ctx.fillStyle = p.tint;
+  ctx.globalCompositeOperation = S.tool === 'erase' && !drawing.smart ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = ctx.fillStyle = drawing.smart ? (S.tool === 'erase' ? '#ff6b5b' : '#ffffff') : p.tint;
   ctx.lineWidth = S.size; ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(drawing.x, drawing.y); ctx.lineTo(x, y); ctx.stroke();
   drawing.x = x; drawing.y = y;
+  const b = drawing.box;
+  b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
+}
+function applySmart(dr) {
+  const r = S.size / 2 + 2;
+  const x0 = Math.max(0, Math.floor(dr.box[0] - r)), y0 = Math.max(0, Math.floor(dr.box[1] - r));
+  const x1 = Math.min(S.W, Math.ceil(dr.box[2] + r)), y1 = Math.min(S.H, Math.ceil(dr.box[3] + r));
+  const w = x1 - x0, h = y1 - y0;
+  const t = $('#tmpStroke');
+  if (w > 0 && h > 0) {
+    const st = t.getContext('2d').getImageData(x0, y0, w, h).data;
+    const pctx = dr.p.canvas.getContext('2d');
+    const out = pctx.getImageData(x0, y0, w, h), od = out.data;
+    const pix = paintPixels(), [sr, sg, sb] = dr.seed, tol2 = matchTol() ** 2;
+    const [cr, cg, cb] = rgb(dr.p.tint), erase = S.tool === 'erase';
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+      const i = (yy * w + xx) * 4;
+      if (st[i + 3] < 128) continue;
+      const j = ((y0 + yy) * S.W + x0 + xx) * 4;
+      const dr2 = pix[j] - sr, dg = pix[j + 1] - sg, db = pix[j + 2] - sb;
+      if (dr2 * dr2 + dg * dg + db * db > tol2) continue;
+      if (erase) od[i + 3] = 0;
+      else { od[i] = cr; od[i + 1] = cg; od[i + 2] = cb; od[i + 3] = 255; }
+    }
+    pctx.putImageData(out, x0, y0);
+  }
+  t.getContext('2d').clearRect(0, 0, S.W, S.H);
+  t.classList.add('hidden');
 }
 function endStroke() {
   if (!drawing) return;
-  const p = drawing.p;
+  const dr = drawing;
   drawing = null;
-  p.dirty = true;
+  if (dr.smart) applySmart(dr);
+  dr.p.dirty = true;
   clearTimeout(S.statsTimer);
-  S.statsTimer = setTimeout(() => fetchStats(p), 150);
+  S.statsTimer = setTimeout(() => fetchStats(dr.p), 150);
   scheduleSave();
 }
 stage.addEventListener('pointerup', endStroke);
 stage.addEventListener('pointercancel', endStroke);
 
-function doUndo() {
-  const u = S.undo.pop();
-  if (!u) return;
-  u.part.canvas.getContext('2d').putImageData(u.data, 0, 0);
-  u.part.dirty = true;
-  fetchStats(u.part); scheduleSave();
-}
-$('#undo').onclick = doUndo;
 document.addEventListener('keydown', e => {
   if (S.step !== 2 || e.target.matches('input, select, textarea')) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); doUndo(); }
-  else if (e.key === 'b') setTool('brush');
-  else if (e.key === 'e') setTool('erase');
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); }
+  else if (mod && k === 'z') { e.preventDefault(); doUndo(); }
+  else if (k === 'b') setTool('brush');
+  else if (k === 'e') setTool('erase');
+  else if (k === 'w') setTool('wand');
+  else if (k === 's') { $('#smart').checked = !$('#smart').checked; }
   else if (e.key === '[') { S.size = Math.max(4, S.size - 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
   else if (e.key === ']') { S.size = Math.min(400, S.size + 10); $('#size').value = S.size; $('#sizeVal').textContent = S.size; }
 });

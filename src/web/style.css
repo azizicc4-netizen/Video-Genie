@@ -132,3 +132,4 @@ textarea { font-size: 13px; }
 #stage #eff { pointer-events: none; }
 #stage.pick { cursor: crosshair; }
 #stage.pick #cursor { display: none !important; }
+#stage #tmpStroke { opacity: .45; }

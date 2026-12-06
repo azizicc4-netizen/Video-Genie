@@ -349,6 +349,24 @@ def effective():
     return send_file(buf, mimetype='image/png', max_age=0)
 
 
+@app.route('/api/wand', methods=['POST'])
+def wand():
+    """Magic wand: the connected area around a point whose colour is close to the colour there."""
+    from scipy import ndimage
+    p = proj()
+    j = request.json
+    H, W = p.shape
+    x, y = min(max(int(j['x']), 0), W - 1), min(max(int(j['y']), 0), H - 1)
+    tol = float(j.get('tol', 40))
+    img = p.img.astype(np.float32)
+    seed = img[max(0, y - 2):y + 3, max(0, x - 2):x + 3].reshape(-1, 3).mean(0)
+    close = ((img - seed) ** 2).sum(-1) <= tol * tol
+    close = ndimage.binary_closing(close, structure=np.ones((3, 3)))   # ignore tiny brush-texture specks
+    lab, _ = ndimage.label(close)
+    region = lab == lab[y, x] if lab[y, x] else np.zeros((H, W), bool)
+    return jsonify(mask=mask_to_rle(region), pixels=int(region.sum()))
+
+
 @app.route('/api/pixel', methods=['POST'])
 def pixel():
     """Colour at a point (averaged over a few pixels), for "keep only this colour"."""
