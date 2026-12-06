@@ -653,11 +653,17 @@ def preview():
     def fn(p, log, cancel):
         score, frames = pipeline.preview(p, log)
         JOB['progress'] = 1.0
+        try:
+            with open(p.work('levels.json')) as f:
+                levels = json.load(f)
+        except (OSError, ValueError):
+            levels = {}
         return dict(frames=[os.path.relpath(f, p.folder).replace(os.sep, '/') for f in frames],
                     audio='preview_mix.wav', report=read(p, 'report.txt'),
                     description=read(p, 'description.txt'),
                     tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'],
                                  file=t['file'], notes=len(t['events']), rhythm=t['rhythm'],
+                                 volume=t.get('volume', 100), level=levels.get(t['file'], 0.0),
                                  used=' '.join(name(n) for n in sorted({e['note'] for e in t['events']}))
                                  if not t['rhythm'] else 'no note')
                             for t in score['tracks']])

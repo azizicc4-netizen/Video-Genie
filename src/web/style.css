@@ -194,3 +194,10 @@ textarea { font-size: 13px; }
 .bpmRow input { flex: 1; max-width: 420px; }
 .idea { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+
+/* mixer */
+.mixer { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 12px 0; }
+.mixRow { display: grid; grid-template-columns: 16px minmax(120px, 1fr) 2fr 52px; gap: 10px; align-items: center;
+  padding: 5px 0; }
+.mixRow input { width: 100%; }
+.mixRow .muted { font-size: 12px; }

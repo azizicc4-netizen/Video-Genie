@@ -84,13 +84,18 @@ def run(proj, score, log=print):
         if f.endswith('.wav'):
             os.remove(os.path.join(sdir, f))
     mix = np.zeros((int(end * SR), 2), np.float32)
+    levels = {}
     for tr in score['tracks']:
-        a = render_track(tr, end)
-        mix += a
+        a = render_track(dict(tr, volume=100), end)     # the stem itself: volume 100
+        mix += a * tr.get('volume', 100) / 100
         peak = np.abs(a).max()
+        levels[tr['file']] = float(peak)
         wavfile.write(os.path.join(sdir, tr['file'] + '.wav'), SR,
                       (a / max(peak, 1e-6) * 0.9).astype(np.float32))
         log(f"stem {tr['file']}.wav")
+    import json
+    with open(proj.work('levels.json'), 'w') as f:      # for the live mixer on the page
+        json.dump(levels, f)
     mix /= max(np.abs(mix).max(), 1e-6) / 0.9
     # quiet ending: fade the last 2.5 s
     n = int(2.5 * SR)

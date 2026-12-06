@@ -908,7 +908,79 @@ function showPreview(r) {
   $('#report').textContent = r.report;
   $('#desc').value = r.description;
   $('#previewOut').classList.remove('hidden');
+  showMixer(r.tracks, v);
 }
+
+// ------------------------------------------------------------------ mixer: play the stems together, live volumes
+const MIX = { ctx: null, tracks: [], buffers: {}, gains: {}, sources: [], playing: false, start: 0, timer: null, v: 0 };
+function partsOfTrack(t) {
+  return S.parts.filter(p => (p.name.trim() || '').toLowerCase() === t.name.toLowerCase() && p.instrument === t.instrument);
+}
+function showMixer(tracks, v) {
+  mixStop();
+  MIX.tracks = tracks; MIX.buffers = {}; MIX.v = v;
+  $('#mixRows').innerHTML = tracks.map((t, i) => `<div class="mixRow">
+      <span class="dot" style="display:inline-block;background:${hex(t.color)}"></span>
+      <span>${esc(t.name)} <span class="muted">· ${esc(t.instrument)}</span></span>
+      <input type="range" min="0" max="150" step="5" value="${t.volume}" data-i="${i}">
+      <b class="mixVal">${t.volume}%</b></div>`).join('');
+  $$('#mixRows input').forEach(el => el.oninput = () => setMixVolume(+el.dataset.i, +el.value));
+}
+function setMixVolume(i, vol) {
+  const t = MIX.tracks[i];
+  t.volume = vol;
+  $$('#mixRows .mixVal')[i].textContent = vol + '%';
+  $$('#mixRows input')[i].value = vol;
+  if (MIX.gains[t.file]) MIX.gains[t.file].gain.value = mixGain(t);
+  for (const p of partsOfTrack(t)) {             // same volume on the part cards (step 2), saved
+    p.volume = vol;
+    if (p.el) { $('.vol', p.el).value = vol; $('.volVal', p.el).textContent = vol + '%'; }
+  }
+  scheduleSave();
+}
+function mixGain(t) {
+  const total = MIX.tracks.reduce((s, x) => s + (x.level || 0), 0) || 1;
+  return (t.level || 0) / 0.9 * (t.volume / 100) * (0.9 / total) * 1.6;
+}
+async function mixLoad() {
+  MIX.ctx = MIX.ctx || new (window.AudioContext || window.webkitAudioContext)();
+  await Promise.all(MIX.tracks.map(async t => {
+    if (MIX.buffers[t.file]) return;
+    const res = await fetch(`/files/stems/${encodeURIComponent(t.file)}.wav?${MIX.v}`);
+    MIX.buffers[t.file] = await MIX.ctx.decodeAudioData(await res.arrayBuffer());
+  }));
+}
+function mixStop() {
+  for (const s of MIX.sources) { try { s.stop(); } catch (e) {} }
+  MIX.sources = []; MIX.playing = false; clearInterval(MIX.timer);
+  if ($('#mixPlay')) $('#mixPlay').textContent = '▶ Play with these volumes';
+  if ($('#mixPos')) $('#mixPos').textContent = '';
+}
+$('#mixPlay').onclick = async () => {
+  if (MIX.playing) { mixStop(); return; }
+  $('#audio').pause();
+  const b = $('#mixPlay');
+  b.textContent = 'Loading…';
+  try { await mixLoad(); } catch (e) { b.textContent = '▶ Play with these volumes'; toast('Could not load the stems. Make the preview again.', true); return; }
+  await MIX.ctx.resume();
+  const at = MIX.ctx.currentTime + 0.1;
+  MIX.gains = {};
+  for (const t of MIX.tracks) {
+    const src = MIX.ctx.createBufferSource(), g = MIX.ctx.createGain();
+    src.buffer = MIX.buffers[t.file]; g.gain.value = mixGain(t);
+    src.connect(g).connect(MIX.ctx.destination); src.start(at);
+    MIX.gains[t.file] = g; MIX.sources.push(src);
+  }
+  MIX.sources[0].onended = mixStop;
+  MIX.playing = true; MIX.start = at;
+  b.textContent = '■ Stop';
+  MIX.timer = setInterval(() => {
+    const s = Math.max(0, MIX.ctx.currentTime - MIX.start);
+    $('#mixPos').textContent = `· ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  }, 250);
+};
+$('#mixReset').onclick = () => MIX.tracks.forEach((t, i) => setMixVolume(i, 100));
+$('#audio').onplay = () => mixStop();
 function showExport(r) {
   $('#video').src = `/files/${r.video}?${Date.now()}`;
   if (r.description) $('#desc').value = r.description;

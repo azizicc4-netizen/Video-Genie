@@ -188,3 +188,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   **volume** slider (0–150 %, saved as `volume`; scales the part in the preview mix, and MIDI CC7 in the stem).
 - Dark parts (heartbeat, drum hits) can choose a **drum sound** (`instruments.DRUMS`: kick, floor tom, bongos,
   hand clap...; GM drum keys, channel 10). Still no pitched note. 'drums' = the approved sound (36/35, 41/43).
+- **Mixer** (step 3, after the preview): the page plays the WAV stems together with Web Audio, one gain per
+  track (levels from `work/levels.json`), so volume changes are heard live; they are saved as the parts' `volume`.
+  Stems are rendered at volume 100 (for the owner's production); the volume only scales them in the mix.
