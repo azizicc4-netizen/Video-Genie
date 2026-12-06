@@ -120,7 +120,10 @@
         For clean edges: <b>🪄 Magic wand</b> (click a shape), <b>🎨 Same colour everywhere</b> (click a colour: all of it, everywhere) or <b>Smart brush</b> (brush roughly; only the colour where you start is marked). Ctrl + mouse wheel zooms.</p>
     </div>
     <aside class="partsCol">
-      <div class="row between"><h2>Parts</h2><button class="primary" id="addPart">+ Add part</button></div>
+      <div class="row between"><h2>Parts</h2>
+        <div class="row" style="margin-top:0">
+          <button id="nameAll" title="Claude names every part that still has a name like Part 3">✨ Name all</button>
+          <button class="primary" id="addPart">+ Add part</button></div></div>
       <div id="parts"></div>
       <div class="row"><a class="button" href="/api/markings" id="dlMarkings">Save markings file</a>
         <button data-go="3" class="primary">Next: preview →</button></div>
@@ -223,7 +226,9 @@
       <button class="del" title="Delete this part">✕</button>
     </div>
     <div class="pbody">
-      <label>Name<input class="name" list="partNames" placeholder="Sky"></label>
+      <label>Name</label>
+      <div class="nameRow"><input class="name" list="partNames" placeholder="Sky">
+        <button class="askClaude" title="Claude looks at what you marked and names it">✨ What is this?</button></div>
       <div class="grid2">
         <label>Role<select class="role"></select></label>
         <label>Instrument<select class="instrument"></select></label>

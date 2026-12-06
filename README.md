@@ -18,6 +18,8 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
    Use an image at least 1500 px wide; for small images, enlarge them first with Upscayl.
 2. **Mark the parts**: *+ Add part*, give it a name (Sky, Water, Face...), a role and an instrument,
    then brush over it on the painting. On the right you see its colour and the notes the formula gives.
+   - **✨ What is this?** (or **✨ Name all**): Claude looks at what you marked and names it. Needs an
+     Anthropic API key (console.anthropic.com → API Keys), asked once; a few cents per painting.
    - **🎨 Same colour everywhere**: click a colour and every pixel of that colour in the whole painting is
      selected, even far apart (Alt+click removes it). The **Match** slider sets how close the colour must be.
    - **Keep only this colour** (🎯 Pick): for stars, a railing, flowers... brush roughly, then click the

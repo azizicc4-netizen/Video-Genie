@@ -152,6 +152,9 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   "Update now" downloads it, replaces only the app files (never `Zamelody Projects` or `.venv`), writes
   `version.txt`, and quits with code 3; `Zamelody.bat` then restarts the app (and swaps in a new launcher /
   installs new requirements if needed). Off for the .exe build and for a git checkout.
+- `src/namer.py` – "✨ What is this?" / "✨ Name all": Claude Opus 5.5 looks at the marked area (whole painting
+  with the part outlined + a close-up) and gives a short name only (no instrument). The API key is entered once
+  in the app and kept in `settings.json` next to the app (never in git). Parts are still marked by hand.
 - `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
 - `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
 - `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks

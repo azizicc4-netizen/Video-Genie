@@ -209,6 +209,54 @@ function addPart() {
 }
 $('#addPart').onclick = addPart;
 
+// ------------------------------------------------------------------ Claude names the parts
+async function ensureKey() {
+  if ((await api('/api/claude')).has_key) return true;
+  const key = prompt('To let Claude name the parts, paste your Anthropic API key once.\n' +
+    'Get it at console.anthropic.com → API Keys (it starts with sk-ant-). It is saved on this computer only.');
+  if (!key) return false;
+  try { await api('/api/claude', { key }); return true; } catch (e) { toast(e.message, true); return false; }
+}
+async function askName(p, quiet) {
+  if (!canvasHasInk(p.canvas)) { if (!quiet) toast('Mark the part on the painting first.', true); return false; }
+  if (!(await ensureKey())) return false;
+  const btn = p.el && $('.askClaude', p.el);
+  if (btn) { btn.disabled = true; btn.textContent = '✨ Looking…'; }
+  try {
+    const r = await api('/api/name_part', { mask: canvasToRle(p.canvas) });
+    p.name = r.name;
+    if (p.el) $('.name', p.el).value = r.name;
+    updateHead(p); scheduleSave();
+    if (!quiet) toast(`Claude says: ${r.name}`);
+    return true;
+  } catch (e) {
+    if (/API key/.test(e.message)) await api('/api/claude', { key: '' }).catch(() => {});
+    toast(e.message, true);
+    return false;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✨ What is this?'; }
+  }
+}
+function canvasHasInk(cv) {
+  const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+  return false;
+}
+$('#nameAll').onclick = async () => {
+  const todo = S.parts.filter(p => /^part\s*\d+[a-z]?$/i.test(p.name.trim()) || !p.name.trim());
+  if (!todo.length) { toast('Every part already has a name. Use ✨ on a part to ask again.'); return; }
+  if (!(await ensureKey())) return;
+  $('#nameAll').disabled = true;
+  let ok = 0;
+  for (const p of todo) {
+    if (!canvasHasInk(p.canvas)) continue;
+    $('#nameAll').textContent = `✨ Naming ${ok + 1} of ${todo.length}…`;
+    if (await askName(p, true)) ok++; else if (!S.parts.includes(p)) continue; else break;
+  }
+  $('#nameAll').disabled = false; $('#nameAll').textContent = '✨ Name all';
+  if (ok) toast(`Claude named ${ok} part${ok > 1 ? 's' : ''}.`);
+};
+
 function renderPartList() {
   const box = $('#parts');
   box.innerHTML = '';
@@ -225,6 +273,7 @@ function renderPartList() {
     $('.phead', el).onclick = e => { if (!e.target.classList.contains('del')) select(i); };
     $('.del', el).onclick = () => delPart(i);
     $('.name', el).oninput = e => { p.name = e.target.value; updateHead(p); scheduleSave(); };
+    $('.askClaude', el).onclick = () => askName(p);
     role.onchange = () => {
       const wasRhythm = S.meta.roles[p.role].rhythm;
       const wasDefault = p.instrument === S.meta.default_instrument[p.role];

@@ -26,6 +26,7 @@ import config
 import pipeline
 import style as stylemod
 import updater
+import namer
 from colornote import dominant_wavelength, name, thz
 from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
 from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
@@ -420,6 +421,31 @@ def update():
     print('\n Updated. Restarting...\n', flush=True)
     updater.restart_soon()
     return jsonify(ok=True)
+
+
+@app.route('/api/claude', methods=['GET', 'POST'])
+def claude_key():
+    """GET: is a Claude API key set? POST {key}: save it (in settings.json next to the app)."""
+    if request.method == 'POST':
+        key = str(request.json.get('key', '')).strip()
+        if key and not key.startswith('sk-ant-'):
+            return err('That does not look like an Anthropic API key (it starts with sk-ant-).')
+        namer.save_key(key)
+    return jsonify(has_key=namer.has_key())
+
+
+@app.route('/api/name_part', methods=['POST'])
+def name_part():
+    """Claude looks at the marked area and says what it is."""
+    p = proj()
+    m = decode_mask(request.json.get('mask') or '', p.shape)
+    try:
+        return jsonify(name=namer.name_part(p, m))
+    except ValueError as e:
+        return err(str(e))
+    except Exception as e:
+        traceback.print_exc()
+        return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
 
 
 @app.route('/api/fonts')

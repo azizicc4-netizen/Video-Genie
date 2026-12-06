@@ -144,3 +144,7 @@ textarea { font-size: 13px; }
 #updateBar { background: #13261a; color: #c9f5d6; padding: 10px 20px; border-bottom: 1px solid #2c5a3a;
   display: flex; gap: 16px; align-items: center; }
 #updateBar button { padding: 6px 14px; }
+
+.nameRow { display: flex; gap: 8px; margin: -6px 0 10px; }
+.nameRow input { flex: 1; }
+.nameRow button { white-space: nowrap; padding: 6px 10px; }
