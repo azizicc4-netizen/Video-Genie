@@ -27,6 +27,7 @@ import pipeline
 import style as stylemod
 import updater
 import namer
+import phone
 from colornote import dominant_wavelength, name, thz
 from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
 from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
@@ -38,6 +39,8 @@ if getattr(sys, 'frozen', False):
 
 app = Flask(__name__, static_folder=None)
 app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024 * 1024
+app.before_request(phone.guard)      # a phone on the Wi-Fi gets in only with the QR code's secret
+app.after_request(phone.after)
 
 STATE = dict(proj=None)
 LOCK = threading.RLock()
@@ -484,6 +487,17 @@ def describe():
         snap.data['claude_desc'] = cl
     desc, _ = report.write(snap, score, pipeline.warnings_for(snap))
     return jsonify(description=desc, report=read(snap, 'report.txt'))
+
+
+@app.route('/api/phone', methods=['POST'])
+def open_on_phone():
+    """Let a phone on the same Wi-Fi use the app: start listening on the network, return the link + QR code."""
+    try:
+        url = phone.start(app)
+        return jsonify(url=url, qr=phone.qr_png(url))
+    except Exception as e:
+        traceback.print_exc()
+        return err(f'Could not open the app for the phone: {e}')
 
 
 @app.route('/api/fonts')

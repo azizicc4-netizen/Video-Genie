@@ -16,7 +16,20 @@
     <button data-step="4"><b>4</b> Export</button>
   </nav>
   <div id="current" class="muted"></div>
+  <button id="btnPhone" title="Use the app on your phone (same Wi-Fi)">📱 Phone</button>
 </header>
+<div id="phoneBox" class="lightbox hidden">
+  <div class="phoneCard">
+    <h2>Open Zamelody on your phone</h2>
+    <img id="phoneQr" alt="">
+    <p>Scan this with the phone's camera, then open the link it shows.</p>
+    <p class="hint">Address: <span id="phoneUrl"></span></p>
+    <p class="hint">The phone must be on the <b>same Wi-Fi</b> as this computer, and this computer must stay on
+      with the black window open. If Windows asks “Allow access?”, click <b>Allow</b>.
+      Only phones that scanned this code can get in.</p>
+    <button id="phoneClose">Close</button>
+  </div>
+</div>
 <div id="banner" class="hidden"></div>
 <div id="updateBar" class="hidden"><span id="updateText"></span>
   <button class="primary" id="btnUpdate">Update now</button></div>

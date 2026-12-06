@@ -159,6 +159,9 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   and "✨ Improve with Claude" for the description: Claude only picks the emojis and writes the one honest
   sentence from the report's facts; the template stays. Saved as `claude_desc` with a fingerprint, so the
   sentence is dropped automatically if the parts or notes change. No mood-based key/tempo: notes stay honest.
+- `src/phone.py` – "📱 Phone": a second listener on the home network + a QR code, so the owner can use the
+  app in his phone's browser (same Wi-Fi; the computer does the work). A phone gets in only with the QR
+  code's secret (kept in `settings.json`; then a cookie). The page has a phone layout (max-width 820px).
 - `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
 - `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
 - `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks

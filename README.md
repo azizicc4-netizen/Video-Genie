@@ -52,3 +52,8 @@ python run_all.py "..\Zamelody Projects\x\x.zamelody.json" [test]     any painti
 ## Updates
 The app checks for a new version by itself. When one is ready, a green bar appears at the top:
 click **Update now**. The app restarts by itself; your paintings in `Zamelody Projects` are kept.
+
+## On your phone
+Click **📱 Phone** (top right) and scan the QR code with your phone. The phone must be on the same Wi-Fi,
+and the computer must stay on with the black window open (it does the work). If Windows asks to allow
+access, click **Allow**.

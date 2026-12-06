@@ -148,3 +148,37 @@ textarea { font-size: 13px; }
 .nameRow { display: flex; gap: 8px; margin: -6px 0 10px; }
 .nameRow input { flex: 1; }
 .nameRow button { white-space: nowrap; padding: 6px 10px; }
+
+/* phone link */
+#btnPhone { padding: 6px 12px; }
+.phoneCard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; max-width: 420px;
+  text-align: center; cursor: default; }
+.phoneCard img { width: 260px; height: 260px; background: #fff; border-radius: 8px; }
+.phoneCard b { word-break: break-all; }
+
+/* phones and small windows */
+@media (max-width: 820px) {
+  html, body { font-size: 14px; }
+  header { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+  .brand .tag, #current { display: none; }
+  nav { order: 3; width: 100%; overflow-x: auto; }
+  nav button { padding: 6px 8px; white-space: nowrap; }
+  #btnPhone { margin-left: auto; }
+  .step { padding: 10px; }
+  .card { padding: 12px; }
+  .cols { flex-direction: column; }
+  .cols > * { width: 100%; }
+  .grid2 { grid-template-columns: 1fr; }
+  #detailsThumb { width: 100%; max-width: 320px; }
+  .editor { flex-direction: column; height: auto; }
+  #viewport { height: 62vh; flex: none; }
+  .partsCol { width: 100%; overflow: visible; }
+  .toolbar { gap: 6px; }
+  .toolbar button { padding: 6px 8px; font-size: 13px; }
+  .frames { grid-template-columns: repeat(3, 1fr); }
+  .styleForm .srow { grid-template-columns: 100px 46px 1fr; }
+  .sample { width: 100%; }
+  video { width: 100%; }
+  table { font-size: 12px; }
+  td, th { padding: 4px 5px; }
+}

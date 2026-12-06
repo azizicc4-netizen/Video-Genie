@@ -919,6 +919,19 @@ $('#btnUpdate').onclick = async () => {
 setInterval(pollUpdate, 5 * 60 * 1000);
 setTimeout(pollUpdate, 4000);
 
+// ------------------------------------------------------------------ open on the phone
+$('#btnPhone').onclick = async () => {
+  try {
+    const r = await api('/api/phone', {});
+    $('#phoneQr').src = r.qr;
+    $('#phoneUrl').textContent = r.url.replace(/\?t=.*/, '');
+    $('#phoneBox').classList.remove('hidden');
+  } catch (e) { toast(e.message, true); }
+};
+$('#phoneClose').onclick = () => $('#phoneBox').classList.add('hidden');
+if (!['127.0.0.1', 'localhost'].includes(location.hostname)) $('#btnPhone').classList.add('hidden');
+if (location.search.includes('t=')) history.replaceState(null, '', location.pathname);
+
 // ------------------------------------------------------------------ start
 refresh().then(st => {
   if (st.project) go(st.project.data.parts.length ? 2 : 1);
