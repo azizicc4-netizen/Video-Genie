@@ -12,7 +12,7 @@ Saved as `<folder>/<name>.zamelody.json`:
      "mask": "data:image/png;base64,..."}   # the brushed area, same size as the analysis image
   ]
 }
-Parts that share a name are joined into one track (one MIDI file, one stem, one legend row).
+Parts that share a name and an instrument are joined into one track (one MIDI file, one stem, one legend row).
 """
 import base64
 import io
