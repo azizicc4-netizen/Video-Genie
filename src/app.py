@@ -30,7 +30,7 @@ import namer
 import phone
 from colornote import dominant_wavelength, name, thz
 from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
-from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
+from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle, volume_of,
                      new_project, slug)
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
@@ -140,7 +140,12 @@ def project_info(p, masks=True):
                 warnings=pipeline.warnings_for(p),
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
-                style=stylemod.get(p), style_defaults=stylemod.DEFAULTS)
+                style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p))
+
+
+def compose_bpm(p):
+    import compose
+    return compose.bpm_of(p)
 
 
 def unique_folder(title):
@@ -500,6 +505,56 @@ def open_on_phone():
         return err(f'Could not open the app for the phone: {e}')
 
 
+@app.route('/api/tempo', methods=['POST'])
+def tempo():
+    """Save the tempo the owner chose (60 = the usual Zamelody tempo)."""
+    import compose
+    p = proj()
+    with LOCK:
+        p.data['bpm'] = request.json.get('bpm', 60)
+        p.data['bpm'] = compose.bpm_of(p)
+        if p.data['bpm'] == compose.BPM:
+            p.data.pop('bpm')
+        p.save()
+    return jsonify(bpm=compose.bpm_of(p))
+
+
+@app.route('/api/suggest_tempo', methods=['POST'])
+def suggest_tempo():
+    """Claude suggests a tempo from the painting's mood. Nothing is saved: the owner decides."""
+    try:
+        return jsonify(namer.suggest_tempo(proj()))
+    except Exception as e:
+        traceback.print_exc()
+        return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
+
+
+SOUNDS = {}
+
+
+@app.route('/api/sound', methods=['POST'])
+def sound():
+    """A short sample of an instrument playing the part's notes, so the owner can hear it before choosing."""
+    import render_audio
+    j = request.json
+    ins = j.get('instrument', 'strings')
+    if ins not in dict(INSTRUMENTS):
+        return err('Unknown instrument.')
+    role = j.get('role') if j.get('role') in ROLES else 'chords'
+    notes = [int(n) for n in (j.get('notes') or [])][:3]
+    vol = volume_of(j)
+    key = (ins, role, tuple(notes), vol)
+    if key not in SOUNDS:
+        try:
+            if len(SOUNDS) > 60:
+                SOUNDS.clear()
+            SOUNDS[key] = render_audio.sample(ins, notes, role, vol)
+        except Exception as e:
+            traceback.print_exc()
+            return err(f'Could not play the sound: {e}')
+    return send_file(io.BytesIO(SOUNDS[key]), mimetype='audio/wav', max_age=0)
+
+
 @app.route('/api/fonts')
 def list_fonts():
     return jsonify(fonts=list(stylemod.fonts()))
@@ -527,7 +582,7 @@ def style_frame():
     with STYLE_LOCK:
         with LOCK:
             data = copy.deepcopy(p.data)
-        key = json.dumps(data.get('parts'), sort_keys=True)
+        key = json.dumps([data.get('parts'), data.get('bpm')], sort_keys=True)
         snap = Project(p.path, data)
         snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
         snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}

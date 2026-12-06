@@ -77,6 +77,7 @@ class Renderer:
         self.T0, self.T1, self.END = score['T0'], score['T1'], score['END']
         self.tracks = score['tracks']
         self.pinfo = {int(k): v for k, v in score['parts'].items()}
+        self.beat = 60.0 / score.get('bpm', 60)
         self.pev = {}
         for tr in self.tracks:
             for e in tr['events']:
@@ -336,7 +337,7 @@ class Renderer:
         for i in self.BEATS:
             v = self.pinfo[i]
             if v['on'] <= t <= v['off'] + 0.6:
-                ph = (t - v['beat0']) % 1.0
+                ph = (t - v['beat0']) % self.beat
                 hb = max(hb, 0.12 * np.exp(-ph / 0.18))
         for i, bb, crop in self.FOCAL:
             if self.pinfo[i]['role'] == 'focal':

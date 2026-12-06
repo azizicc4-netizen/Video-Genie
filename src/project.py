@@ -265,13 +265,22 @@ class Project:
             if k not in by:
                 by[k] = dict(name=p['name'].strip(), instrument=p['instrument'],
                              program=PROGRAM.get(p['instrument']),
-                             role=p['role'], parts=[], color=self.part_color(i))
+                             role=p['role'], parts=[], color=self.part_color(i),
+                             volume=volume_of(p))
                 out.append(by[k])
             by[k]['parts'].append(i)
         for n, t in enumerate(out, 1):
             t['rhythm'] = ROLES[t['role']]['rhythm'] or t['program'] is None
             t['file'] = f"{n}_{slug(t['name'])}_{slug(t['instrument'])}"
         return out
+
+
+def volume_of(part):
+    """The part's volume slider, in % (100 = normal, 0 = silent)."""
+    try:
+        return int(min(max(round(float(part.get('volume', 100))), 0), 150))
+    except (TypeError, ValueError):
+        return 100
 
 
 def auto_color(proj, i):

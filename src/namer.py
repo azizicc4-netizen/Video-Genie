@@ -205,6 +205,29 @@ def describe(proj, rows, facts):
     return dict(emoji=str(d.get('emoji') or '').strip()[:8], parts=parts, sentence=sentence)
 
 
+TEMPO = """This painting will become music for a 60-second YouTube Short. The notes come only from the
+painting's colours and are never changed; you only suggest the TEMPO (how fast the beat is).
+The usual Zamelody tempo is 60 BPM (calm, 1 beat = 1 second). A scan line crosses the painting in 52 seconds
+whatever the tempo; the tempo only changes how often the chords, strokes and heartbeat play.
+
+Painting: {title}{by}.
+Look at its mood, energy and movement and suggest a tempo between 40 and 120 BPM.
+Reply with JSON only, no other text:
+{{"bpm": <whole number>, "reason": "<one short, plain-English sentence, at most 18 words, about the painting's mood>"}}"""
+
+
+def suggest_tempo(proj):
+    """Claude suggests a tempo from the painting's mood. Only a suggestion: the owner decides."""
+    by = f' by {proj.artist}' if proj.artist else ''
+    d = _json(_ask([_image(proj.img, 1000), {'type': 'text', 'text': TEMPO.format(title=proj.title, by=by)}],
+                   effort='low', max_tokens=2000))
+    try:
+        bpm = int(min(max(round(float(d.get('bpm'))), 40), 120))
+    except (TypeError, ValueError):
+        raise RuntimeError('Claude gave an answer the app could not read. Try again.')
+    return dict(bpm=bpm, reason=' '.join(str(d.get('reason') or '').split())[:200])
+
+
 def friendly_error(e):
     try:
         import anthropic

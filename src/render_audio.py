@@ -43,7 +43,36 @@ def render_track(tr, end):
     p = role['pan']
     out[:, 0] *= np.sqrt((1 - p) / 2) * np.sqrt(2)
     out[:, 1] *= np.sqrt((1 + p) / 2) * np.sqrt(2)
-    return out * role['gain']
+    return out * role['gain'] * tr.get('volume', 100) / 100
+
+
+def sample(instrument, notes, role='chords', volume=100):
+    """A few seconds of one instrument, to hear it: the part's notes one by one, then together."""
+    from instruments import PROGRAM
+    program = PROGRAM.get(instrument)
+    drums = program is None or ROLES[role]['rhythm']
+    if drums:
+        if role == 'hits':
+            ev = [(0.1, 0.6, 41, 100), (0.6, 0.6, 43, 80), (1.6, 0.6, 41, 100), (2.1, 0.6, 43, 80)]
+        else:
+            ev = [(0.1 + i, 0.2, 36, 105) for i in range(3)] + [(0.38 + i, 0.2, 35, 75) for i in range(3)]
+        end = 3.2
+    else:
+        notes = [int(n) for n in notes if 0 < int(n) < 128][:3] or [60, 64, 67]
+        ev = [(0.1 + 0.55 * i, 0.5, n, 90) for i, n in enumerate(notes)]
+        t = 0.1 + 0.55 * len(notes) + 0.15
+        ev += [(t, 1.8, n, 85) for n in notes]
+        end = t + 2.6
+    tr = dict(channel=9 if drums else 0, program=program or 0, role=role, volume=100,
+              events=[dict(t=a, dur=d, note=n, vel=v) for a, d, n, v in ev])
+    a = render_track(tr, end)
+    a = a / max(np.abs(a).max(), 1e-6) * 0.6 * volume / 100     # same loudness, then the slider
+    n = int(0.4 * SR)
+    a[-n:] *= np.linspace(1, 0, n)[:, None]
+    import io
+    buf = io.BytesIO()
+    wavfile.write(buf, SR, (np.clip(a, -1, 1) * 32767).astype(np.int16))
+    return buf.getvalue()
 
 
 def run(proj, score, log=print):

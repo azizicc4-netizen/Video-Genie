@@ -182,3 +182,15 @@ textarea { font-size: 13px; }
   table { font-size: 12px; }
   td, th { padding: 4px 5px; }
 }
+
+/* instrument sample + volume */
+.insRow { display: flex; gap: 6px; }
+.insRow select { flex: 1; min-width: 0; }
+.hear { padding: 4px 10px; }
+.hear.playing { background: var(--accent, #F4D35E); color: #111; }
+.volRow input { flex: 1; max-width: 220px; }
+.volRow .volVal { min-width: 44px; display: inline-block; }
+/* tempo */
+.bpmRow input { flex: 1; max-width: 420px; }
+.idea { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }

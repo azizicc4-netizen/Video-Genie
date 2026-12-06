@@ -184,7 +184,8 @@ def write(proj, score, warnings=()):
     if warnings:
         rep += ['', 'WARNINGS', '-' * 8] + [f"- {w}" for w in warnings]
     rep += ['', 'FILES', '-' * 5,
-            'midi/       one MIDI file per part (tempo 60, all start at bar 1, 1 beat = 1 second)',
+            (f"midi/       one MIDI file per part (tempo {score.get('bpm', 60)}, all start at bar 1"
+             + (', 1 beat = 1 second)' if score.get('bpm', 60) == 60 else ')')),
             'stems/      one WAV per part (General MIDI preview sound)',
             'preview_mix.wav   all parts with light reverb, -14 LUFS, true peak -1.5 dB',
             'short_4k.mp4      the 2160x3840 Short (if exported)',

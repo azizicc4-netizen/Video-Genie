@@ -2,8 +2,10 @@
 
 The rules (decided with the owner; see CLAUDE.md):
 - 60 BPM, 1 beat = 1 s. Silence 0-4 s, scan line left -> right 4-56 s, last chord rings to 60 s.
-- chords:    every 2 s, the 3 most common notes of the strip (each >= 4%).
-- pad2:      every 2 s, up to 2 notes (each >= 15%), only if the area is really there.
+  The owner may choose another tempo (40-120 BPM): the line still takes 4-56 s, only the beat gets
+  shorter or longer (chords every 2 beats, strokes every half beat, heartbeat every beat).
+- chords:    every 2 beats, the 3 most common notes of the strip (each >= 4%).
+- pad2:      every 2 beats, up to 2 notes (each >= 15%), only if the area is really there.
 - strokes:   every half beat, the most common note in the strip; octave up if high in the painting.
 - focal:     its most common note, held while the line crosses it, + an accent an octave up.
 - heartbeat: dark figure (no colour, so no note) -> lub-dub every beat.
@@ -21,7 +23,15 @@ from scipy import ndimage
 from colornote import name
 
 T0, T1, END = 4.0, 56.0, 60.0          # scan start, scan end, video end (s)
-BPM = 60                               # 1 beat = 1 second
+BPM = 60                               # default: 1 beat = 1 second
+BPM_MIN, BPM_MAX = 40, 120
+
+
+def bpm_of(proj):
+    try:
+        return int(min(max(round(float(proj.data.get('bpm') or BPM)), BPM_MIN), BPM_MAX))
+    except (TypeError, ValueError):
+        return BPM
 HIGH = 1500 / 2176                     # strokes above this height (fraction from top) go an octave up
 
 
@@ -30,6 +40,8 @@ def compose(proj):
     NOTE, SAT = proj.NOTE, proj.SAT
     k = proj.area_scale
     yy = np.arange(H)[:, None]
+    bpm = bpm_of(proj)
+    b = 60.0 / bpm                         # one beat in seconds (1.0 at 60 BPM)
 
     def x_of_t(t):
         return (t - T0) / (T1 - T0) * W
@@ -61,43 +73,43 @@ def compose(proj):
             if role == 'chords':
                 t = T0
                 while t < T1 - 1e-6:
-                    sub, x0, x1 = window(m, t, 2.0)
+                    sub, x0, x1 = window(m, t, 2 * b)
                     notes = NOTE[:, x0:x1][sub]
                     if notes.size:
                         cnt = Counter(notes.tolist())
                         tot = notes.size
                         chord = [n for n, c in cnt.most_common(6) if c / tot >= 0.04][:3]
                         sat = SAT[:, x0:x1][sub].mean()
-                        last = t + 2.0 >= T1 - 1e-6
-                        dur = (END - 0.5 - t) if last else 2.0
+                        last = t + 2 * b >= T1 - 1e-6
+                        dur = (END - 0.5 - t) if last else 2 * b
                         for n in sorted(chord):
                             add(tr, i, t, dur, n, 45 + sat * 55, (x0 + x1) / 2)
-                    t += 2.0
+                    t += 2 * b
             elif role == 'pad2':
                 t = T0
                 while t < T1 - 1e-6:
-                    sub, x0, x1 = window(m, t, 2.0)
+                    sub, x0, x1 = window(m, t, 2 * b)
                     notes = NOTE[:, x0:x1][sub]
-                    if notes.size > 1500 * k:
+                    if notes.size > 1500 * k * b:
                         cnt = Counter(notes.tolist())
                         for n, c in cnt.most_common(2):
                             if c / notes.size >= 0.15:
-                                add(tr, i, t, 2.0, n, 40 + min(notes.size / (12000 * k), 1) * 50,
+                                add(tr, i, t, 2 * b, n, 40 + min(notes.size / (12000 * k * b), 1) * 50,
                                     (x0 + x1) / 2)
-                    t += 2.0
+                    t += 2 * b
             elif role == 'strokes':
                 t = T0
                 while t < T1 - 1e-6:
-                    sub, x0, x1 = window(m, t, 0.5)
+                    sub, x0, x1 = window(m, t, 0.5 * b)
                     notes = NOTE[:, x0:x1][sub]
-                    if notes.size > 250 * k:
+                    if notes.size > 250 * k * b:
                         n = Counter(notes.tolist()).most_common(1)[0][0]
                         ys = np.broadcast_to(yy, sub.shape)[sub].mean()
                         if ys < HIGH * H:          # higher in the painting = octave up
                             n += 12
-                        add(tr, i, t, 0.45, n, 55 + min(notes.size / (3000 * k), 1) * 50,
+                        add(tr, i, t, 0.45 * b, n, 55 + min(notes.size / (3000 * k * b), 1) * 50,
                             (x0 + x1) / 2)
-                    t += 0.5
+                    t += 0.5 * b
             elif role == 'focal':
                 if not cols.size:
                     continue
@@ -112,17 +124,18 @@ def compose(proj):
                 if not cols.size:
                     continue
                 b_on, b_off = info['on'], info['off']
-                bt = np.ceil(b_on * 2) / 2
+                bt = np.ceil(b_on / (b / 2)) * (b / 2)
                 info['beat0'] = float(bt)
                 while bt < b_off:                  # lub-dub once per beat
                     add(tr, i, bt, 0.2, 36, 105, None)
-                    add(tr, i, bt + 0.28, 0.2, 35, 75, None)
-                    bt += 1.0
+                    add(tr, i, bt + 0.28 * b, 0.2, 35, 75, None)
+                    bt += b
             elif role == 'hits':
+                beat = b
                 for a, b in figures(m, k):
                     tc = t_of_x((a + b) / 2)
                     add(tr, i, tc, 0.6, 41, 100, (a + b) / 2)
-                    add(tr, i, tc + 0.5, 0.6, 43, 80, (a + b) / 2)
+                    add(tr, i, tc + 0.5 * beat, 0.6, 43, 80, (a + b) / 2)
 
     ch = 0
     for tr in tracks:
@@ -134,7 +147,7 @@ def compose(proj):
             if ch == 9:
                 ch = 10
     return dict(tracks=tracks, parts={str(i): v for i, v in part_info.items()},
-                T0=T0, T1=T1, END=END, W=W, H=H)
+                T0=T0, T1=T1, END=END, W=W, H=H, bpm=bpm)
 
 
 def figures(m, k):
@@ -150,24 +163,29 @@ def figures(m, k):
     return out
 
 
-def write_midi(tr, path):
+def write_midi(tr, path, bpm=BPM):
     ch = tr['channel']
+    tps = bpm / 60 * 480                   # ticks per second
     mf = mido.MidiFile(ticks_per_beat=480)
     trk = mido.MidiTrack(); mf.tracks.append(trk)
-    trk.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(BPM), time=0))
+    trk.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(bpm), time=0))
     trk.append(mido.MetaMessage('track_name', name=tr['file'], time=0))
     if ch != 9:
         trk.append(mido.Message('program_change', channel=ch, program=tr['program'], time=0))
+    vol = tr.get('volume', 100)
+    if vol != 100:                         # the part's volume slider (MIDI volume, 100 = normal)
+        trk.append(mido.Message('control_change', channel=ch, control=7,
+                                value=int(min(max(round(vol), 0), 127)), time=0))
     msgs = []
     for e in tr['events']:
-        on = int(round(e['t'] * 480)); off = int(round((e['t'] + e['dur']) * 480))
+        on = int(round(e['t'] * tps)); off = int(round((e['t'] + e['dur']) * tps))
         msgs.append((on, 1, mido.Message('note_on', channel=ch, note=e['note'], velocity=e['vel'])))
         msgs.append((off, 0, mido.Message('note_off', channel=ch, note=e['note'], velocity=0)))
     msgs.sort(key=lambda m: (m[0], m[1]))
     now = 0
     for tick, _, m in msgs:
         m.time = tick - now; now = tick; trk.append(m)
-    trk.append(mido.MetaMessage('end_of_track', time=max(0, int(END * 480) - now)))
+    trk.append(mido.MetaMessage('end_of_track', time=max(0, int(END * tps) - now)))
     mf.save(path)
 
 
@@ -179,7 +197,7 @@ def run(proj, log=print):
         if f.endswith('.mid'):
             os.remove(os.path.join(mdir, f))
     for tr in score['tracks']:
-        write_midi(tr, os.path.join(mdir, tr['file'] + '.mid'))
+        write_midi(tr, os.path.join(mdir, tr['file'] + '.mid'), score['bpm'])
     with open(proj.work('events.json'), 'w') as f:
         json.dump(score, f)
     for tr in score['tracks']:

@@ -44,7 +44,7 @@ function go(n) {
   $(`#step${n}`).classList.remove('hidden');
   if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
   if (n !== 2) flushSave();
-  if (n === 3) flushSave().then(loadStyle);
+  if (n === 3) flushSave().then(() => { loadStyle(); loadTempo(); });
 }
 $$('#steps button').forEach(b => b.onclick = () => go(+b.dataset.step));
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(+g.dataset.go); });
@@ -209,7 +209,7 @@ function makePart(p, i) {
   const part = {
     uid: p.uid || Math.random().toString(16).slice(2, 10), name: p.name || '', role: p.role || 'chords',
     instrument: p.instrument || 'strings', color: p.color || null, accent: p.accent || null,
-    pick: p.pick || null,
+    pick: p.pick || null, volume: p.volume ?? 100,
     emoji: p.emoji || '', tint, dirty: false, stats: null,
   };
   part.canvas = rleToCanvas(p.mask, tint);
@@ -304,7 +304,12 @@ function renderPartList() {
       ins.value = p.instrument;
       updateBody(p); scheduleSave(); fetchStats(p);
     };
-    ins.onchange = () => { p.instrument = ins.value; updateHead(p); scheduleSave(); };
+    ins.onchange = () => { p.instrument = ins.value; updateHead(p); scheduleSave(); hear(p, $('.hear', el)); };
+    $('.hear', el).onclick = e => hear(p, e.currentTarget);
+    const vol = $('.vol', el);
+    vol.value = p.volume; $('.volVal', el).textContent = p.volume + '%';
+    vol.oninput = () => { p.volume = +vol.value; $('.volVal', el).textContent = p.volume + '%'; scheduleSave(); };
+    vol.onchange = () => hear(p, $('.hear', el));
     $('.pickBtn', el).onclick = () => { select(i); setTool('pick'); toast('Click the colour to keep on the painting.'); };
     $('.pickClear', el).onclick = () => { p.pick = null; updatePick(p); fetchStats(p); scheduleSave(); };
     let tolTimer;
@@ -321,6 +326,26 @@ function renderPartList() {
     updateBody(p);
   });
   drawAccents();
+}
+
+// hear the instrument play this part's own notes (from the formula)
+let SAMPLE = null;
+async function hear(p, btn) {
+  if (SAMPLE) { SAMPLE.audio.pause(); SAMPLE.btn.classList.remove('playing'); SAMPLE.btn.textContent = '▶'; }
+  if (SAMPLE && SAMPLE.btn === btn && SAMPLE.part === p && !SAMPLE.fresh) { SAMPLE = null; return; }
+  const notes = (p.stats && p.stats.notes || []).slice(0, 3).map(n => n.midi);
+  btn.textContent = '…';
+  try {
+    const res = await fetch('/api/sound', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instrument: p.instrument, role: p.role, notes, volume: p.volume }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not play the sound.');
+    const audio = new Audio(URL.createObjectURL(await res.blob()));
+    SAMPLE = { audio, btn, part: p, fresh: true };
+    btn.classList.add('playing'); btn.textContent = '■';
+    audio.onended = () => { btn.classList.remove('playing'); btn.textContent = '▶'; if (SAMPLE && SAMPLE.audio === audio) SAMPLE = null; };
+    await audio.play();
+    setTimeout(() => { if (SAMPLE && SAMPLE.audio === audio) SAMPLE.fresh = false; }, 50);
+  } catch (e) { btn.textContent = '▶'; btn.classList.remove('playing'); toast(e.message, true); }
 }
 
 function dotColor(p) { return p.color ? hex(p.color) : (p.stats && p.stats.dot) || '#777'; }
@@ -340,6 +365,7 @@ function updateBody(p) {
   const r = S.meta.roles[p.role];
   $('.rolehelp', p.el).textContent = r.help;
   $('.instrument', p.el).disabled = r.rhythm;
+  $('.hear', p.el).title = r.rhythm ? 'Hear the drums' : "Hear this instrument play this part's notes";
   updatePick(p);
   updateHead(p);
   showStats(p);
@@ -693,6 +719,7 @@ async function save() {
   const parts = S.parts.map(p => ({
     uid: p.uid, name: p.name.trim() || `Part ${S.parts.indexOf(p) + 1}`, role: p.role, instrument: p.instrument,
     color: p.color, accent: p.accent, pick: p.pick, emoji: p.emoji || undefined,
+    volume: p.volume === 100 ? undefined : p.volume,
     mask: p.dirty ? canvasToRle(p.canvas) : true,
   }));
   const sent = S.parts.filter(p => p.dirty);
@@ -755,6 +782,39 @@ function showJob(j) {
     if (S.info) $('#current').textContent = `${S.info.data.title}${S.info.data.artist ? ' · ' + S.info.data.artist : ''}`;
   }
 }
+// ------------------------------------------------------------------ tempo (the owner decides; Claude only suggests)
+function bpmWord(b) {
+  return b === 60 ? '(usual: 1 beat = 1 second)' : b < 60 ? '(slower)' : '(faster)';
+}
+function showBpm(b) { $('#bpm').value = b; $('#bpmVal').textContent = b; $('#bpmWord').textContent = bpmWord(b); }
+function loadTempo() { if (S.info) showBpm(S.info.bpm || 60); }
+let bpmTimer;
+async function saveBpm(b) {
+  try { const r = await api('/api/tempo', { bpm: b }); S.info.bpm = r.bpm; styleSample(); }
+  catch (e) { toast(e.message, true); }
+}
+$('#bpm').oninput = () => { const b = +$('#bpm').value; showBpm(b); clearTimeout(bpmTimer); bpmTimer = setTimeout(() => saveBpm(b), 300); };
+$('#bpmReset').onclick = () => { showBpm(60); saveBpm(60); $('#bpmIdea').classList.add('hidden'); };
+$('#bpmSuggest').onclick = async () => {
+  if (!(await ensureKey())) return;
+  const b = $('#bpmSuggest');
+  b.disabled = true; b.textContent = '✨ Thinking…';
+  try {
+    const r = await api('/api/suggest_tempo', {});
+    $('#bpmIdeaVal').textContent = r.bpm + ' BPM';
+    $('#bpmIdeaWhy').textContent = r.reason || '';
+    $('#bpmIdea').dataset.bpm = r.bpm;
+    $('#bpmIdea').classList.remove('hidden');
+  } catch (e) { toast(e.message, true); if (/API key/.test(e.message)) api('/api/claude', { key: '' }).catch(() => {}); }
+  b.disabled = false; b.textContent = '✨ Suggest with Claude';
+};
+$('#bpmUse').onclick = () => {
+  const b = +$('#bpmIdea').dataset.bpm;
+  showBpm(b); saveBpm(b); $('#bpmIdea').classList.add('hidden');
+  toast(`Tempo set to ${b} BPM. Make a new preview to hear it.`);
+};
+$('#bpmKeep').onclick = () => $('#bpmIdea').classList.add('hidden');
+
 // ------------------------------------------------------------------ look of the video
 const ST = { t: 2, timer: null, fonts: null, seq: 0 };
 async function loadStyle() {

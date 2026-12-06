@@ -179,3 +179,10 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   used for the water and the railing).
 - The owner asked (Dec 2026) to choose fonts and colours himself, and for a line about the method:
   it sits just under the text block, on the melted top edge of the painting (never in the bottom 20%).
+- The owner asked (Dec 2026) for an optional **tempo** (40–120 BPM, default 60 = the approved behaviour),
+  saved per painting as `bpm`. The scan stays 4–56 s and the video 60 s; only the beat length changes
+  (chords/pad every 2 beats, strokes every half beat, heartbeat every beat). MIDI tempo = that BPM, so MIDI,
+  audio and the line stay locked. "✨ Suggest with Claude" only suggests (with a reason); he decides. Notes still
+  come only from the colours.
+- Per part: **▶** plays a short sample of the chosen instrument on the part's own notes (`/api/sound`), and a
+  **volume** slider (0–150 %, saved as `volume`; scales the part in the preview mix, and MIDI CC7 in the stem).

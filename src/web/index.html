@@ -154,6 +154,23 @@
 <!-- STEP 3 -->
 <section id="step3" class="step hidden">
   <div class="card">
+    <div class="row between"><h2>Tempo</h2>
+      <div class="row">
+        <button id="bpmReset" title="Back to the usual Zamelody tempo">↺ 60 (usual)</button>
+        <button id="bpmSuggest" title="Claude looks at the painting's mood and suggests a tempo. You decide.">✨ Suggest with Claude</button>
+      </div>
+    </div>
+    <div class="row bpmRow"><input type="range" id="bpm" min="40" max="120" step="1" value="60">
+      <b><span id="bpmVal">60</span> BPM</b> <span id="bpmWord" class="muted"></span></div>
+    <div id="bpmIdea" class="idea hidden">
+      <span>✨ Claude suggests <b id="bpmIdeaVal"></b>: <span id="bpmIdeaWhy"></span></span>
+      <span class="row"><button class="primary" id="bpmUse">Use it</button><button id="bpmKeep">No, keep mine</button></span>
+    </div>
+    <p class="hint">The line always crosses the painting in 52 seconds. The tempo only changes how often the notes
+      play (chords every 2 beats, short notes every half beat, heartbeat every beat). The notes still come only
+      from the colours. Make a new preview to hear it.</p>
+  </div>
+  <div class="card">
     <div class="row between"><h2>Look of the video</h2>
       <div class="row">
         <button id="styleReset" title="Back to the approved Zamelody look">↺ Zamelody look</button>
@@ -252,8 +269,11 @@
         <button class="askClaude" title="Claude looks at what you marked and names it">✨ What is this?</button></div>
       <div class="grid2">
         <label>Role<select class="role"></select></label>
-        <label>Instrument<select class="instrument"></select></label>
+        <label>Instrument<span class="insRow"><select class="instrument"></select>
+          <button type="button" class="hear" title="Hear this instrument play this part's notes">▶</button></span></label>
       </div>
+      <label class="inline volRow">🔊 Volume <input type="range" class="vol" min="0" max="150" step="5" value="100">
+        <span class="volVal">100%</span></label>
       <p class="rolehelp hint"></p>
       <div class="pickRow">
         <span class="muted">Keep only this colour:</span>

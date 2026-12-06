@@ -24,10 +24,14 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
      selected, even far apart (Alt+click removes it). The **Match** slider sets how close the colour must be.
    - **Keep only this colour** (🎯 Pick): for stars, a railing, flowers... brush roughly, then click the
      colour to keep. Tick *Only what makes notes* to see exactly which pixels play.
+   - **▶** next to the instrument: hear that instrument play this part's own notes. **🔊 Volume**: make a
+     part louder or softer (0–150 %) in the preview mix and the video; the MIDI gets the same volume.
    - **Face / focal object**: set the ✦ accent point (e.g. the open mouth).
    - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note.
    - Parts with the same name become one track. Everything is saved automatically.
-3. **Preview**: first choose the look of the video (background colour, fonts and text colours, and a line
+3. **Preview**: **Tempo** (usual 60 BPM; 40–120). **✨ Suggest with Claude** looks at the painting's mood
+   and suggests a tempo with a short reason; you choose *Use it* or *No, keep mine*. The line still takes
+   52 s; only the beat changes. Then choose the look of the video (background colour, fonts and text colours, and a line
    about the method), with a live sample. Then 6 test frames, the preview music, and a report of what the
    formula did (about 15 s).
 4. **Export**: MIDI stems, WAV stems, preview mix, the 4K Short, `description.txt`, `report.txt`,
