@@ -32,7 +32,10 @@ INSTRUMENTS = [
     ('marimba', 12), ('bells', 14), ('organ', 19), ('guitar', 24), ('violin', 40),
     ('cello', 42), ('harp', 46), ('slow strings', 49), ('synth strings', 50), ('trumpet', 56),
     ('horn', 60), ('oboe', 68), ('clarinet', 71), ('flute', 73), ('warm pad', 89),
-    ('choir pad', 91), ('halo pad', 94), ('drums', None),
+    ('choir pad', 91), ('halo pad', 94),
+    ('viola', 41), ('contrabass', 43), ('timpani', 47), ('tuba', 58), ('english horn', 69),
+    ('bassoon', 70), ('sitar', 104), ('shamisen', 106), ('koto', 107), ('kalimba', 108),
+    ('shakuhachi', 77), ('drums', None),
 ]
 PROGRAM = dict(INSTRUMENTS)
 
