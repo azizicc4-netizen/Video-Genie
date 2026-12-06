@@ -140,13 +140,34 @@ def project_info(p, masks=True):
                 warnings=pipeline.warnings_for(p),
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
-                yt_title=report_title(p),
+                yt_title=report_title(p), video_outdated=video_outdated(p),
                 style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p))
 
 
 def compose_bpm(p):
     import compose
     return compose.bpm_of(p)
+
+
+def video_fp(p):
+    """Everything that changes the picture or the sound of the video."""
+    import hashlib
+    d = p.data
+    keys = dict(parts=[{k: v for k, v in pt.items() if k not in ('uid', 'emoji')} for pt in d.get('parts', [])],
+                style=stylemod.get(p), bpm=d.get('bpm'),
+                details=[d.get(k) for k in ('title', 'artist', 'year')])
+    return hashlib.sha1(json.dumps(keys, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def video_outdated(p):
+    """True if something was changed after the 4K video was made."""
+    if not os.path.exists(os.path.join(p.folder, 'short_4k.mp4')):
+        return False
+    try:
+        with open(p.work('video_fp.txt')) as f:
+            return f.read().strip() != video_fp(p)
+    except OSError:
+        return False            # made before this check existed: we cannot tell
 
 
 def report_title(p):
@@ -694,11 +715,19 @@ def export():
         t_start[0] = time.time()
         out = os.path.join(p.out, 'short_4k.mp4')
         import render_video
+        fp = video_fp(p)                      # the settings this video is made with
         render_video.full_video(p, score, os.path.join(p.out, 'preview_mix.wav'), out, progress, cancel)
+        with open(p.work('video_fp.txt'), 'w') as f:
+            f.write(fp)
         log('Done.')
         return dict(video='short_4k.mp4', description=read(p, 'description.txt'), yt_title=report_title(p),
                     report=read(p, 'report.txt'), folder=p.folder)
     return start_job('export', fn)
+
+
+@app.route('/api/video_state')
+def video_state():
+    return jsonify(outdated=video_outdated(proj()))
 
 
 @app.route('/api/cancel', methods=['POST'])

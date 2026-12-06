@@ -204,3 +204,9 @@ textarea { font-size: 13px; }
 
 /* YouTube title */
 .titleRow input { flex: 1; min-width: 0; font-size: 15px; }
+
+/* the exported video is older than the settings */
+.oldVideo { background: #4a3500; border: 1px solid #F4D35E; color: #fff; border-radius: 10px; padding: 10px 14px;
+  margin: 10px 0; }
+.oldVideo.hidden { display: none; }
+#exportOut.old video { opacity: 0.45; }

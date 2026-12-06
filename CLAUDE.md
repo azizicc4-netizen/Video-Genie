@@ -198,3 +198,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   and written to `title.txt`. Empty = "What does [Artist]'s [Title] sound like? [emoji]🎧". "✨ Title + description
   with Claude" also suggests a title (≤ 70 chars, names the painting, honest, no hashtags); he can change it.
 - The app looks for a new version as soon as the page opens (then every 15 min).
+- Before a preview/export job the page saves everything still waiting (parts, style, tempo, title). After an
+  export the settings' fingerprint goes in `work/video_fp.txt`; step 4 warns "the video below is the old one"
+  when anything that changes the video was edited since.

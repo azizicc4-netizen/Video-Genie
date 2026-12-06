@@ -45,6 +45,7 @@ function go(n) {
   if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
   if (n !== 2) flushSave();
   if (n === 3) flushSave().then(() => { loadStyle(); loadTempo(); });
+  if (n === 4) flushAll().then(checkVideo);
 }
 $$('#steps button').forEach(b => b.onclick = () => go(+b.dataset.step));
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(+g.dataset.go); });
@@ -751,8 +752,26 @@ async function flushSave() {
 window.addEventListener('beforeunload', e => { if (S.saveTimer) { save(); e.preventDefault(); } });
 
 // ------------------------------------------------------------------ jobs
-async function startJob(url) {
+async function flushAll() {
+  // style, tempo and title are saved a moment after a change: save them now, before a job reads them
   await flushSave();
+  if (typeof ST !== 'undefined' && ST.timer) { clearTimeout(ST.timer); ST.timer = null; try { await saveStyle(); } catch (e) {} }
+  if (bpmTimer) { clearTimeout(bpmTimer); bpmTimer = null; await saveBpm(+$('#bpm').value); }
+  if (titleTimer) {
+    clearTimeout(titleTimer); titleTimer = null;
+    try { S.info.data = (await api('/api/details', { yt_title: $('#ytTitle').value })).data; } catch (e) {}
+  }
+}
+async function checkVideo() {
+  if (!S.info) return;
+  try {
+    const r = await (await fetch('/api/video_state')).json();
+    $('#videoOld').classList.toggle('hidden', !r.outdated);
+    $('#exportOut').classList.toggle('old', !!r.outdated);
+  } catch (e) {}
+}
+async function startJob(url) {
+  await flushAll();
   try {
     const j = await api(url, {});
     resumeJob(j);
@@ -800,6 +819,7 @@ function showBpm(b) { $('#bpm').value = b; $('#bpmVal').textContent = b; $('#bpm
 function loadTempo() { if (S.info) showBpm(S.info.bpm || 60); }
 let bpmTimer;
 async function saveBpm(b) {
+  bpmTimer = null;
   try { const r = await api('/api/tempo', { bpm: b }); S.info.bpm = r.bpm; styleSample(); }
   catch (e) { toast(e.message, true); }
 }
@@ -865,6 +885,7 @@ function styleSample() {
 function styleChanged() {
   clearTimeout(ST.timer);
   ST.timer = setTimeout(async () => {
+    ST.timer = null;
     try { await saveStyle(); styleSample(); } catch (e) { toast(e.message, true); }
   }, 350);
 }
@@ -991,6 +1012,7 @@ function showExport(r) {
   if (r.description) $('#desc').value = r.description;
   showTitle(r.yt_title);
   $('#exportOut').classList.remove('hidden');
+  checkVideo();
 }
 $('#btnOpenFolder').onclick = async () => {
   try { const r = await api('/api/open_folder', {}); toast('Folder: ' + r.folder); } catch (e) { toast(e.message, true); }
@@ -1025,6 +1047,7 @@ $('#ytTitle').oninput = () => {
   $('#ytLen').textContent = $('#ytTitle').value.length;
   clearTimeout(titleTimer);
   titleTimer = setTimeout(async () => {
+    titleTimer = null;
     try {
       const info = await api('/api/details', { yt_title: $('#ytTitle').value });
       S.info.data = info.data;
