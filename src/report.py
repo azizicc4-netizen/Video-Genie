@@ -108,9 +108,11 @@ def analyse(proj, score):
         w = min(warm, key=lambda r: np.mean(r['range']))
         c = max(cool, key=lambda r: np.mean(r['range']))
         if np.mean(w['range']) < np.mean(c['range']):
-            s = (f"The {w['colour']} {w['track']['name'].lower()} sounds lower than the {c['colour']} "
-                 f"{c['track']['name'].lower()}: red and orange light has the lowest frequency, so warm "
-                 f"colours sound low and blues sound high.")
+            def lab(r):
+                n = r['track']['name'].lower()
+                return n if r['colour'] in n else f"{r['colour']} {n}"
+            s = (f"The {lab(w)} sounds lower than the {lab(c)}: red and orange light has the lowest "
+                 f"frequency, so warm colours sound low and blues sound high.")
             notes.append(s)
             best = best or s
     if not best:

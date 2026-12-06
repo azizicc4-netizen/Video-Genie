@@ -108,6 +108,12 @@ class Renderer:
         self.lift = max(0, cover - round(PH * cover / MAX_PH))
         self.PX, self.PY = (FW - PW) // 2, FH - PH - self.lift
         self.dy = self.PY - (FH - MAX_PH)      # text sits low, close to the painting
+        # Many parts: the legend / NOW PLAYING panel need more room than in The Scream (5 parts).
+        # Then the whole text block moves up just enough that it never covers the painting.
+        n = len(self.tracks)
+        legend = 192 + ((n + 1 + 1) // 2 - 1) * 66 + 60
+        panel = 80 + (66 if n <= 6 else 58) * max(n - 1, 0) + 60
+        self.dy -= max(0, max(legend, panel) - ((FH - MAX_PH) - 655))   # 433 px of room in The Scream
         self.INTRO_Y = 655 + self.dy
         self.paint = np.asarray(im.resize((PW, PH), Image.LANCZOS)).astype(np.float32)
 
