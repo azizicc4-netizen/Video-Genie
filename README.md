@@ -4,7 +4,9 @@ Turns a painting into music from its real colours, and makes a 4K vertical YouTu
 `CLAUDE.md` has the full brief (the formula and the approved style).
 
 ## Start the app (Windows)
-1. Install **Python 3.12** from https://www.python.org/downloads/ and tick **"Add python.exe to PATH"**.
+1. Install **Python 3.12** (not 3.13 or newer: the sound library has no Windows build for those yet)
+   from https://www.python.org/downloads/release/python-31210/ and tick **"Add python.exe to PATH"**.
+   If it is missing, `Zamelody.bat` tries to install it for you.
 2. Double-click **`Zamelody.bat`**.
    The first time, it sets itself up (a few minutes, needs internet). After that it starts in seconds.
 3. The app opens in your browser. **Keep the black window open** while you work; close it to quit.
