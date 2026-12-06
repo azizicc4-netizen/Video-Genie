@@ -75,7 +75,8 @@ For every colour:
 - Later: an "import my final music" button that swaps the audio on the finished video.
 
 ## The video style (approved; keep it exactly)
-- **2160 × 3840 (4K vertical), 30 fps**, H.264 high profile, CRF 17, yuv420p, AAC 256k, faststart.
+- **2160 × 3840 (4K vertical), 30 fps**, H.264 high profile, yuv420p, AAC 256k, faststart. Video bitrate
+  40 Mbps (35–50; YouTube's 4K recommendation; was CRF 17 ≈ 2 Mbps, which the owner found did not look 4K).
 - Background near-black `#0B0B0B`.
 - Painting full width (2160 px), bottom-aligned; its **top edge melts into the black** with a 340 px
   smoothstep fade (no hard edge).

@@ -385,7 +385,9 @@ def full_video(proj, score, audio, out, progress=None, cancel=None):
     tmp = out + '.part.mp4'
     cmd = [config.FFMPEG, '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
            '-s', f'{FW}x{FH}', '-r', str(FPS), '-i', '-', '-i', audio,
-           '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17',
+           '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast',
+           # YouTube's recommended bitrate for 4K 30 fps (35-45 Mbps), so it keeps the 4K quality
+           '-b:v', '40M', '-minrate', '35M', '-maxrate', '50M', '-bufsize', '100M', '-x264-params', 'nal-hrd=vbr',
            '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '5.1',
            '-c:a', 'aac', '-b:a', '256k', '-t', str(END), '-movflags', '+faststart', tmp]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, **no_window())
