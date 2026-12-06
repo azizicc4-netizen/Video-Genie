@@ -2,11 +2,16 @@
 title Zamelody Art-to-Music
 cd /d "%~dp0"
 
+rem ---- the zip must be unzipped first ----
+if not exist "src\app.py" goto notunzipped
+
 rem ---- find Python 3.10+ ----
 set PY=
 where py >nul 2>nul && set PY=py -3
 if not defined PY ( where python >nul 2>nul && set PY=python )
 if not defined PY goto nopython
+rem the Microsoft Store "python" shortcut is not a real Python: check that it really runs
+%PY% -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>nul || goto nopython
 
 rem ---- first start: install what the app needs (one time, needs internet) ----
 if not exist ".venv\ready.txt" (
@@ -22,6 +27,14 @@ if not exist ".venv\ready.txt" (
 
 ".venv\Scripts\python.exe" src\app.py
 if errorlevel 1 pause
+exit /b
+
+:notunzipped
+echo.
+echo  Please unzip first: right-click Zamelody-app.zip, choose "Extract All...",
+echo  then open the new Zamelody folder and double-click Zamelody.bat there.
+echo.
+pause
 exit /b
 
 :nopython
