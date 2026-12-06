@@ -197,7 +197,7 @@ function makePart(p, i) {
 
 function addPart() {
   const n = S.parts.length;
-  const part = makePart({ name: '', role: n === 0 ? 'chords' : 'strokes',
+  const part = makePart({ name: `Part ${n + 1}`, role: n === 0 ? 'chords' : 'strokes',
     instrument: n === 0 ? 'strings' : 'pizzicato' }, n);
   S.parts.push(part);
   $('#layers').appendChild(part.canvas);
@@ -619,7 +619,7 @@ async function save() {
   if (S.saving) { S.saveTimer = setTimeout(save, 400); return; }
   S.saving = true;
   const parts = S.parts.map(p => ({
-    uid: p.uid, name: p.name.trim() || 'Part', role: p.role, instrument: p.instrument,
+    uid: p.uid, name: p.name.trim() || `Part ${S.parts.indexOf(p) + 1}`, role: p.role, instrument: p.instrument,
     color: p.color, accent: p.accent, pick: p.pick, emoji: p.emoji || undefined,
     mask: p.dirty ? canvasToRle(p.canvas) : true,
   }));

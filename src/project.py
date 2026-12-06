@@ -260,7 +260,8 @@ class Project:
         for i, p in enumerate(self.parts):
             if not self.raw_mask(i).any():
                 continue
-            k = p['name'].strip().lower()
+            # same name AND same instrument = one track (e.g. two dark-figure areas -> one drum part)
+            k = (p['name'].strip().lower(), p['instrument'])
             if k not in by:
                 by[k] = dict(name=p['name'].strip(), instrument=p['instrument'],
                              program=PROGRAM.get(p['instrument']),
