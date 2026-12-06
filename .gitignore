@@ -10,3 +10,6 @@ build/
 Zamelody Projects/
 output/
 downloads/
+version.txt
+.update_tmp/
+Zamelody.bat.new

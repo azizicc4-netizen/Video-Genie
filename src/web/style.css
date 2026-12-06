@@ -140,3 +140,7 @@ textarea { font-size: 13px; }
 .styleForm input[type=color] { width: 42px; height: 32px; cursor: pointer; }
 .sample { width: 290px; text-align: center; }
 .sample img { width: 270px; height: 480px; border-radius: 8px; border: 1px solid var(--line); background: #000; display: block; margin: 0 auto 8px; object-fit: contain; }
+
+#updateBar { background: #13261a; color: #c9f5d6; padding: 10px 20px; border-bottom: 1px solid #2c5a3a;
+  display: flex; gap: 16px; align-items: center; }
+#updateBar button { padding: 6px 14px; }

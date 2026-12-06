@@ -795,6 +795,43 @@ $('#musicForm').onsubmit = async e => {
   } catch (err) { st.textContent = '⚠ ' + err.message; }
 };
 
+// ------------------------------------------------------------------ automatic updates
+function showUpdate(u) {
+  const bar = $('#updateBar');
+  if (!u || !u.enabled || !u.available || u.updating) { if (!S.restarting) bar.classList.add('hidden'); return; }
+  $('#updateText').textContent = `✨ A new version is ready${u.message ? ': ' + u.message : ''}.`;
+  $('#btnUpdate').disabled = false;
+  bar.classList.remove('hidden');
+}
+async function pollUpdate() {
+  try { showUpdate(await api('/api/update')); } catch (e) { /* app busy or restarting */ }
+}
+$('#btnUpdate').onclick = async () => {
+  await flushSave();
+  $('#btnUpdate').disabled = true;
+  $('#updateText').textContent = 'Downloading the new version…';
+  try {
+    await api('/api/update', {});
+  } catch (e) {
+    $('#updateText').textContent = '⚠ ' + e.message;
+    $('#btnUpdate').disabled = false;
+    return;
+  }
+  S.restarting = true;
+  $('#updateText').textContent = 'Updated. Restarting the app… (this page reloads by itself)';
+  $('#btnUpdate').classList.add('hidden');
+  let wentDown = false;
+  const t0 = Date.now();
+  const iv = setInterval(async () => {
+    try {
+      await fetch('/api/update', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; });
+      if (wentDown || Date.now() - t0 > 8000) { clearInterval(iv); location.reload(); }
+    } catch (e) { wentDown = true; }
+  }, 1000);
+};
+setInterval(pollUpdate, 5 * 60 * 1000);
+setTimeout(pollUpdate, 4000);
+
 // ------------------------------------------------------------------ start
 refresh().then(st => {
   if (st.project) go(st.project.data.parts.length ? 2 : 1);

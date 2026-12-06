@@ -2,6 +2,11 @@
 title Zamelody Art-to-Music
 cd /d "%~dp0"
 
+rem ---- after an update: put the new launcher in place and start it ----
+if exist "Zamelody.bat.new" (copy /y "Zamelody.bat.new" "Zamelody.bat" >nul & del "Zamelody.bat.new" & start "Zamelody Art-to-Music" "%~f0" restart & exit /b)
+set APPARGS=
+if /i "%~1"=="restart" set APPARGS=--no-browser
+
 rem ---- the zip must be unzipped first ----
 if not exist "src\app.py" goto notunzipped
 
@@ -29,9 +34,32 @@ if not exist ".venv\ready.txt" (
   echo ok> ".venv\ready.txt"
 )
 
-".venv\Scripts\python.exe" src\app.py
+:deps
+rem ---- an update needs new libraries: install them (needs internet) ----
+if exist ".venv\update_deps.txt" (
+  echo.
+  echo  Installing what the new version needs...
+  echo.
+  ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto fail
+  ".venv\Scripts\python.exe" -m pip install --no-deps --only-binary=:all: -r requirements-nodeps.txt || goto fail
+  del ".venv\update_deps.txt"
+)
+
+".venv\Scripts\python.exe" src\app.py %APPARGS%
+if errorlevel 4 goto stopped
+if errorlevel 3 goto updated
 if errorlevel 1 pause
 exit /b
+
+:stopped
+pause
+exit /b
+
+:updated
+rem ---- the app installed an update and asked to be started again ----
+set APPARGS=--no-browser
+if exist "Zamelody.bat.new" (copy /y "Zamelody.bat.new" "Zamelody.bat" >nul & del "Zamelody.bat.new" & start "Zamelody Art-to-Music" "%~f0" restart & exit /b)
+goto deps
 
 :findpy
 set PY=

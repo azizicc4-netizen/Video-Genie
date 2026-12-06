@@ -25,6 +25,7 @@ from PIL import Image
 import config
 import pipeline
 import style as stylemod
+import updater
 from colornote import dominant_wavelength, name, thz
 from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
 from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
@@ -400,6 +401,27 @@ def pixel():
 STYLE_LOCK = threading.Lock()
 
 
+@app.route('/api/update', methods=['GET', 'POST'])
+def update():
+    """GET: is a newer version out? POST: install it, then restart (Zamelody.bat starts the app again)."""
+    if request.method == 'GET':
+        if request.args.get('check'):
+            updater.check()
+        return jsonify(updater.STATE)
+    if JOB['running']:
+        return err('Please wait until the current job has finished, then update.')
+    if not updater.enabled():
+        return err('Updates are off for this copy of the app.')
+    try:
+        updater.apply()
+    except Exception as e:
+        traceback.print_exc()
+        return err(f'The update did not work: {e}. Your paintings are safe. Try again later.')
+    print('\n Updated. Restarting...\n', flush=True)
+    updater.restart_soon()
+    return jsonify(ok=True)
+
+
 @app.route('/api/fonts')
 def list_fonts():
     return jsonify(fonts=list(stylemod.fonts()))
@@ -599,6 +621,7 @@ def main():
     print(' Keep this window open while you work. Close it to quit.')
     print('=' * 60, flush=True)
     stylemod.warm_up()
+    updater.start_background_checks()
     if not pipeline.check_ffmpeg():
         print('\nWARNING: ' + config.FFMPEG_HELP + '\n', flush=True)
     if '--no-browser' not in sys.argv:
