@@ -24,6 +24,7 @@ from PIL import Image
 
 import config
 import pipeline
+import style as stylemod
 from colornote import dominant_wavelength, name, thz
 from instruments import DEFAULT_INSTRUMENT, INSTRUMENTS, ROLES
 from project import (Project, copy_project, decode_mask, encode_mask, mask_to_rle,
@@ -133,7 +134,8 @@ def project_info(p, masks=True):
                 folder=p.folder, name=os.path.basename(p.folder),
                 warnings=pipeline.warnings_for(p),
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
-                has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'))
+                has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
+                style=stylemod.get(p), style_defaults=stylemod.DEFAULTS)
 
 
 def unique_folder(title):
@@ -187,6 +189,7 @@ def new():
                         year=request.form.get('year', '').strip(),
                         museum=request.form.get('museum', '').strip())
         p.data['emoji'] = request.form.get('emoji', '').strip()
+        p.data['style'] = stylemod.user_defaults()
         p.save()
         p.shape
     except Exception as e:
@@ -378,6 +381,52 @@ def pixel():
     return jsonify(rgb=[int(v) for v in c])
 
 
+# ---------------------------------------------------------------- the look of the video
+STYLE_LOCK = threading.Lock()
+
+
+@app.route('/api/fonts')
+def list_fonts():
+    return jsonify(fonts=list(stylemod.fonts()))
+
+
+@app.route('/api/style', methods=['POST'])
+def save_style():
+    p = proj()
+    st = stylemod.clean(request.json.get('style'))
+    with LOCK:
+        p.data['style'] = st
+        p.save()
+    if request.json.get('as_default'):
+        stylemod.save_user_defaults(st)
+    return jsonify(style=st)
+
+
+@app.route('/api/style_frame')
+def style_frame():
+    """One frame of the video with the current style, small, for the live sample."""
+    import compose
+    import render_video
+    p = proj()
+    t = min(max(float(request.args.get('t', 2)), 0), 59.9)
+    with STYLE_LOCK:
+        with LOCK:
+            data = copy.deepcopy(p.data)
+        key = json.dumps(data.get('parts'), sort_keys=True)
+        snap = Project(p.path, data)
+        snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
+        snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
+        cached = STATE.get('score')
+        if not cached or cached[0] != key:
+            cached = (key, compose.compose(snap))
+            STATE['score'] = cached
+        im = Image.fromarray(render_video.Renderer(snap, cached[1]).frame(t)).resize((540, 960), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, 'JPEG', quality=90)
+    buf.seek(0)
+    return send_file(buf, mimetype='image/jpeg', max_age=0)
+
+
 # ---------------------------------------------------------------- jobs
 def job_state():
     j = {k: JOB[k] for k in ('kind', 'running', 'progress', 'frames', 'eta', 'error', 'result')}
@@ -534,6 +583,7 @@ def main():
     print(f' Open {url} in your browser (it should open by itself).')
     print(' Keep this window open while you work. Close it to quit.')
     print('=' * 60, flush=True)
+    stylemod.warm_up()
     if not pipeline.check_ffmpeg():
         print('\nWARNING: ' + config.FFMPEG_HELP + '\n', flush=True)
     if '--no-browser' not in sys.argv:

@@ -133,3 +133,10 @@ textarea { font-size: 13px; }
 #stage.pick { cursor: crosshair; }
 #stage.pick #cursor { display: none !important; }
 #stage #tmpStroke { opacity: .45; }
+
+/* look of the video */
+.styleForm .srow { display: grid; grid-template-columns: 150px 46px 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
+.styleForm .srow span { font-size: 14px; }
+.styleForm input[type=color] { width: 42px; height: 32px; cursor: pointer; }
+.sample { width: 290px; text-align: center; }
+.sample img { width: 270px; height: 480px; border-radius: 8px; border: 1px solid var(--line); background: #000; display: block; margin: 0 auto 8px; object-fit: contain; }

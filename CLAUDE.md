@@ -144,6 +144,10 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - `src/compose.py` – notes and MIDI stems from the parts; writes `work/events.json`.
 - `src/render_audio.py` – stems, preview mix, reverb, loudness.
 - `src/render_video.py` – the 4K Short and the 6 preview frames.
+- `src/style.py` – the look of the video text, set by the user in step 3 ("Look of the video"):
+  background colour; font + colour of the title, the artist line (also NOW PLAYING), the other text, and a
+  "bottom line" about the method. Defaults = the approved look. Saved per painting as `style`; "Use for new
+  paintings" writes `Zamelody Projects/style_defaults.json`. Fonts: bundled + the computer's own fonts.
 - `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
 - `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
 - `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks
@@ -159,3 +163,5 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - Long titles shrink a little (not below 190 px), then wrap to two lines.
 - "Keep only this colour": an optional hue filter per part (like the hue limits the old Scream masks
   used for the water and the railing).
+- The owner asked (Dec 2026) to choose fonts and colours himself, and for a line about the method:
+  it sits just under the text block, on the melted top edge of the painting (never in the bottom 20%).

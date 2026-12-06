@@ -131,6 +131,33 @@
 <!-- STEP 3 -->
 <section id="step3" class="step hidden">
   <div class="card">
+    <div class="row between"><h2>Look of the video</h2>
+      <div class="row">
+        <button id="styleReset" title="Back to the approved Zamelody look">↺ Zamelody look</button>
+        <button id="styleDefault" title="New paintings start with this look">Use for new paintings</button>
+      </div>
+    </div>
+    <div class="cols">
+      <div class="styleForm grow" id="styleForm">
+        <div class="srow"><span>Background</span><input type="color" data-k="bg"><span></span></div>
+        <div class="srow"><span>Title</span><input type="color" data-k="title_color"><select data-k="title_font"></select></div>
+        <div class="srow"><span>Artist · year<br><small class="muted">and “NOW PLAYING”</small></span><input type="color" data-k="artist_color"><select data-k="artist_font"></select></div>
+        <div class="srow"><span>Other text<br><small class="muted">intro, legend, parts</small></span><input type="color" data-k="text_color"><select data-k="text_font"></select></div>
+        <div class="srow"><span>Bottom line</span><input type="color" data-k="footer_color"><select data-k="footer_font"></select></div>
+        <label>Bottom line text <small>(empty = no line)</small><input data-k="footer" maxlength="160"></label>
+        <p class="hint">Click a colour square to pick any colour. The fonts are the ones on this computer
+          (put more .ttf/.otf files in a <b>fonts</b> folder next to the app). The painting's colours never change.</p>
+      </div>
+      <div class="sample">
+        <img id="styleImg" alt="">
+        <div class="seg">
+          <button data-st="2" class="on">Start</button><button data-st="24">Playing</button><button data-st="58">End</button>
+        </div>
+        <div id="styleBusy" class="muted"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
     <div class="row between"><h2>Preview</h2>
       <button class="primary" id="btnPreview">▶ Make preview (about 15 s)</button></div>
     <div id="previewStatus" class="status"></div>

@@ -23,7 +23,9 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
    - **Face / focal object**: set the ✦ accent point (e.g. the open mouth).
    - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note.
    - Parts with the same name become one track. Everything is saved automatically.
-3. **Preview**: 6 test frames, the preview music, and a report of what the formula did (about 15 s).
+3. **Preview**: first choose the look of the video (background colour, fonts and text colours, and a line
+   about the method), with a live sample. Then 6 test frames, the preview music, and a report of what the
+   formula did (about 15 s).
 4. **Export**: MIDI stems, WAV stems, preview mix, the 4K Short, `description.txt`, `report.txt`,
    all in one folder per painting (`Zamelody Projects\<title>`). The video takes a few minutes.
    When your own music is ready, *Put my music on the video* swaps the sound (seconds, no re-render).

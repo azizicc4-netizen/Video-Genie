@@ -44,6 +44,7 @@ function go(n) {
   $(`#step${n}`).classList.remove('hidden');
   if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
   if (n !== 2) flushSave();
+  if (n === 3) flushSave().then(loadStyle);
 }
 $$('#steps button').forEach(b => b.onclick = () => go(+b.dataset.step));
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(+g.dataset.go); });
@@ -683,6 +684,67 @@ function showJob(j) {
     if (S.info) $('#current').textContent = `${S.info.data.title}${S.info.data.artist ? ' · ' + S.info.data.artist : ''}`;
   }
 }
+// ------------------------------------------------------------------ look of the video
+const ST = { t: 2, timer: null, fonts: null, seq: 0 };
+async function loadStyle() {
+  if (!S.info) return;
+  if (!ST.fonts) {
+    try { ST.fonts = (await api('/api/fonts')).fonts; } catch (e) { ST.fonts = ['Anton', 'Inter', 'Inter Medium', 'Inter SemiBold']; }
+  }
+  const st = S.info.style || {};
+  for (const el of $$('#styleForm [data-k]')) {
+    const k = el.dataset.k;
+    if (el.tagName === 'SELECT') {
+      const list = ST.fonts.includes(st[k]) ? ST.fonts : [st[k], ...ST.fonts];
+      el.innerHTML = list.map(f => `<option${f === st[k] ? ' selected' : ''}>${esc(f)}</option>`).join('');
+    } else el.value = st[k] ?? '';
+  }
+  styleSample();
+}
+function readStyle() {
+  const st = {};
+  for (const el of $$('#styleForm [data-k]')) st[el.dataset.k] = el.value;
+  return st;
+}
+async function saveStyle(asDefault) {
+  const r = await api('/api/style', { style: readStyle(), as_default: !!asDefault });
+  S.info.style = r.style;
+  return r;
+}
+function styleSample() {
+  const n = ++ST.seq;
+  const img = $('#styleImg');
+  $('#styleBusy').textContent = 'Drawing…';
+  const pre = new Image();
+  pre.onload = () => { if (n === ST.seq) { img.src = pre.src; $('#styleBusy').textContent = ''; } };
+  pre.onerror = () => { if (n === ST.seq) $('#styleBusy').textContent = 'Could not draw the sample.'; };
+  pre.src = `/api/style_frame?t=${ST.t}&v=${Date.now()}`;
+}
+function styleChanged() {
+  clearTimeout(ST.timer);
+  ST.timer = setTimeout(async () => {
+    try { await saveStyle(); styleSample(); } catch (e) { toast(e.message, true); }
+  }, 350);
+}
+$$('#styleForm [data-k]').forEach(el => { el.oninput = styleChanged; el.onchange = styleChanged; });
+$$('.sample [data-st]').forEach(b => b.onclick = () => {
+  ST.t = +b.dataset.st;
+  $$('.sample [data-st]').forEach(x => x.classList.toggle('on', x === b));
+  styleSample();
+});
+$('#styleReset').onclick = () => {
+  const d = S.info.style_defaults;
+  for (const el of $$('#styleForm [data-k]')) {
+    const k = el.dataset.k;
+    if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === d[k])) el.add(new Option(d[k]), 0);
+    el.value = d[k];
+  }
+  styleChanged();
+};
+$('#styleDefault').onclick = async () => {
+  try { await saveStyle(true); toast('New paintings will start with this look.'); } catch (e) { toast(e.message, true); }
+};
+
 $('#btnPreview').onclick = () => startJob('/api/preview');
 $('#btnExport').onclick = () => startJob('/api/export');
 $('#btnCancel').onclick = () => api('/api/cancel', {});

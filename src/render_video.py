@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import config
+import style as stylemod
 from colornote import name
 from instruments import ROLES
 from render_audio import no_window
@@ -80,19 +81,36 @@ class Renderer:
         for tr in self.tracks:
             for e in tr['events']:
                 self.pev.setdefault(e['p'], []).append(e)
-        self.f_title = _font(config.FONT_TITLE, 245)
-        self.f_sub = _font(config.FONT_MEDIUM, 92)
-        self.f_line = _font(config.FONT_REGULAR, 70)
-        self.f_leg = _font(config.FONT_REGULAR, 50)
-        self.f_row = _font(config.FONT_MEDIUM, 54)
-        self.f_note = _font(config.FONT_SEMIBOLD, 54)
-        self.f_head = _font(config.FONT_SEMIBOLD, 46)
+        st = self.st = stylemod.get(proj)
+        self.bg = stylemod.rgb(st['bg'])
+        self.BGA = np.array(self.bg, np.float32)
+        self.c_title = stylemod.rgb(st['title_color'])
+        self.c_artist = stylemod.rgb(st['artist_color'])
+        self.c_text = stylemod.rgb(st['text_color'])
+        self.c_footer = stylemod.rgb(st['footer_color'])
+        self.p_title = stylemod.font_path(st['title_font'], config.FONT_TITLE)
+        self.p_artist = stylemod.font_path(st['artist_font'], config.FONT_MEDIUM)
+        if st['text_font'] == 'Inter':          # the approved mix of Inter weights
+            reg, med, semi = config.FONT_REGULAR, config.FONT_MEDIUM, config.FONT_SEMIBOLD
+        else:
+            reg = med = semi = stylemod.font_path(st['text_font'], config.FONT_REGULAR)
+        self.p_footer = stylemod.font_path(st['footer_font'], config.FONT_REGULAR)
+        self.f_line = _font(reg, 70)
+        self.f_leg = _font(reg, 50)
+        self.f_row = _font(med, 54)
+        self.f_note = _font(semi, 54)
+        self.f_head = _font(semi, 46)
         self._layout()
         self._static()
         self._masks()
         self.INTRO = self._intro_layer()
         self.END_L = self._end_layer()
+        self.FOOT = self._footer_layer()
         self._panel_cache = {}
+
+    def dim(self, a):
+        """The text colour mixed toward the background (the approved greys: 225, 235, 150 on white)."""
+        return tuple(int(round(c * (1 - a) + b * a)) for c, b in zip(self.c_text, self.bg))
 
     # ---------- layout ----------
     def _layout(self):
@@ -118,13 +136,13 @@ class Renderer:
         self.paint = np.asarray(im.resize((PW, PH), Image.LANCZOS)).astype(np.float32)
 
     def _static(self):
-        base = np.zeros((FH, FW, 3), np.float32) + BG
+        base = np.zeros((FH, FW, 3), np.float32) + self.BGA
         base[self.PY:self.PY + self.PH, self.PX:self.PX + self.PW] = self.paint
-        top = Image.new('RGB', (FW, self.PY), (BG, BG, BG))
+        top = Image.new('RGB', (FW, self.PY), self.bg)
         d = ImageDraw.Draw(top)
         self._title(d, self.proj.title.upper(), 215 + self.dy)
         sub = self.proj.artist_line
-        text_c(d, 525 + self.dy, sub, fit_font(d, sub, config.FONT_MEDIUM, 92, FW - 200), GOLD)
+        text_c(d, 525 + self.dy, sub, fit_font(d, sub, self.p_artist, 92, FW - 200), self.c_artist)
         base[:self.PY] = np.asarray(top).astype(np.float32)
         self.base = base
 
@@ -132,15 +150,16 @@ class Renderer:
         """Anton 245 px as approved. A long title gets smaller (not below 190 px), then two lines,
         keeping its bottom where the one-line title's bottom is (just above the artist line)."""
         max_w = FW - 200
-        f = _font(config.FONT_TITLE, 245)
+        col = self.c_title
+        f = _font(self.p_title, 245)
         if d.textlength(title, font=f) <= max_w:
-            text_c(d, y, title, f, (255, 255, 255))
+            text_c(d, y, title, f, col)
             return
         bottom = y + d.textbbox((0, 0), 'HX', font=f)[3]
         for size in range(240, 185, -5):
-            f = _font(config.FONT_TITLE, size)
+            f = _font(self.p_title, size)
             if d.textlength(title, font=f) <= max_w:
-                text_c(d, bottom - d.textbbox((0, 0), 'HX', font=f)[3], title, f, (255, 255, 255))
+                text_c(d, bottom - d.textbbox((0, 0), 'HX', font=f)[3], title, f, col)
                 return
         words = title.split()
         best = None
@@ -152,14 +171,14 @@ class Renderer:
         lines = [best[1], best[2]] if best else [title]
         size = 190
         while size > 80:
-            f = _font(config.FONT_TITLE, size)
+            f = _font(self.p_title, size)
             if all(d.textlength(t, font=f) <= max_w for t in lines):
                 break
             size -= 5
         lh = int(size * 1.02)
         ink = d.textbbox((0, 0), 'HX', font=f)[3]
         for n, t in enumerate(lines):
-            text_c(d, bottom - ink - (len(lines) - 1 - n) * lh, t, f, (255, 255, 255))
+            text_c(d, bottom - ink - (len(lines) - 1 - n) * lh, t, f, col)
 
     def _disp_mask(self, m, blur=5):
         im = Image.fromarray((m * 255).astype(np.uint8)).resize((self.PW, self.PH), Image.BILINEAR)
@@ -190,17 +209,18 @@ class Renderer:
     def _intro_layer(self):
         im = Image.new('RGBA', (FW, 520), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        text_c(d, 20, 'Every colour has a frequency.', self.f_line, (255, 255, 255, 255))
-        text_c(d, 92, 'Here, every frequency becomes a note.', self.f_line, (255, 255, 255, 255))
+        white = self.c_text + (255,)
+        text_c(d, 20, 'Every colour has a frequency.', self.f_line, white)
+        text_c(d, 92, 'Here, every frequency becomes a note.', self.f_line, white)
         n = len(self.tracks)
         for i, tr in enumerate(self.tracks):
             cx = 330 if i % 2 == 0 else 1180
             y = 192 + (i // 2) * 66
             d.ellipse((cx, y + 18, cx + 28, y + 46), fill=tuple(tr['color']) + (255,))
             txt = ellipsize(d, f"{tr['name']}  →  {tr['instrument']}", self.f_leg, 780)
-            d.text((cx + 50, y), txt, font=self.f_leg, fill=(225, 225, 225, 255))
+            d.text((cx + 50, y), txt, font=self.f_leg, fill=self.dim(0.123) + (255,))
         cx = 330 if n % 2 == 0 else 1180
-        d.text((cx + 50, 192 + (n // 2) * 66), 'black = no note', font=self.f_leg, fill=(150, 150, 150, 255))
+        d.text((cx + 50, 192 + (n // 2) * 66), 'black = no note', font=self.f_leg, fill=self.dim(0.43) + (255,))
         return np.asarray(im).astype(np.float32)
 
     def _panel(self, state):
@@ -209,7 +229,7 @@ class Renderer:
         step = 66 if len(self.tracks) <= 6 else 58
         im = Image.new('RGBA', (FW, 80 + step * max(len(state), 1) + 20), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        text_c(d, 10, 'N O W    P L A Y I N G', self.f_head, GOLD + (255,))
+        text_c(d, 10, 'N O W    P L A Y I N G', self.f_head, self.c_artist + (255,))
         y = 80
         for k, txt in state:
             tr = self.tracks[k]
@@ -217,7 +237,7 @@ class Renderer:
             d.ellipse((300, y + 19, 328, y + 47), fill=col + (255,))
             w = d.textlength(txt, font=self.f_note)
             lab = ellipsize(d, f"{tr['name']} · {tr['instrument']}", self.f_row, FW - 300 - w - 420)
-            d.text((360, y), lab, font=self.f_row, fill=(235, 235, 235, 255))
+            d.text((360, y), lab, font=self.f_row, fill=self.dim(0.082) + (255,))
             d.text((FW - 300 - w, y), txt, font=self.f_note, fill=col + (255,))
             y += step
         arr = np.asarray(im).astype(np.float32)
@@ -227,9 +247,40 @@ class Renderer:
     def _end_layer(self):
         im = Image.new('RGBA', (FW, 520), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        text_c(d, 60, 'Which painting should I', self.f_line, (255, 255, 255, 255))
-        text_c(d, 150, 'turn into music next?', self.f_line, (255, 255, 255, 255))
+        text_c(d, 60, 'Which painting should I', self.f_line, self.c_text + (255,))
+        text_c(d, 150, 'turn into music next?', self.f_line, self.c_text + (255,))
         return np.asarray(im).astype(np.float32)
+
+    def _footer_layer(self):
+        """The user's line about the method, just under the text block, where the top of the painting
+        has melted into the background (always above the Shorts buttons at the bottom)."""
+        txt = self.st['footer']
+        if not txt:
+            return None
+        im = Image.new('RGBA', (FW, 200), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        max_w = FW - 260
+        size = 48
+        f = _font(self.p_footer, size)
+        lines = [txt]
+        if d.textlength(txt, font=f) > max_w:            # two even lines, smaller if still too long
+            words = txt.split()
+            best = None
+            for k in range(1, len(words)):
+                l1, l2 = ' '.join(words[:k]), ' '.join(words[k:])
+                w = max(d.textlength(l1, font=f), d.textlength(l2, font=f))
+                if best is None or w < best[0]:
+                    best = (w, [l1, l2])
+            if best:
+                lines = best[1]
+            while size > 30 and any(d.textlength(t, font=f) > max_w for t in lines):
+                size -= 2
+                f = _font(self.p_footer, size)
+        lh = int(size * 1.3)
+        for n, t in enumerate(lines):
+            text_c(d, 10 + n * lh, t, f, self.c_footer + (255,))
+        h = 10 + len(lines) * lh + 10
+        return np.asarray(im).astype(np.float32)[:h]
 
     def _track_text(self, tr, t, notes):
         if not tr['rhythm']:
@@ -297,10 +348,13 @@ class Renderer:
                 r = f[PY + bb[0]:PY + bb[1], PX + bb[2]:PX + bb[3]]
                 r[:] = r + (255 - r) * crop * min(s, 0.45)
         # soft top edge: the painting melts into the black
-        f[PY:PY + FADE] = BG + (f[PY:PY + FADE] - BG) * RAMP
+        BGA = self.BGA
+        f[PY:PY + FADE] = BGA + (f[PY:PY + FADE] - BGA) * RAMP
         if self.lift:                              # a lifted painting also melts into the black below
             e = PY + PH
-            f[e - 200:e] = BG + (f[e - 200:e] - BG) * RAMP_B
+            f[e - 200:e] = BGA + (f[e - 200:e] - BGA) * RAMP_B
+        if self.FOOT is not None:
+            blend(f, self.FOOT, PY + 6, 1.0)
         # fade out the last 0.8 s
         if t > END - 0.8:
             f *= max(0.0, (END - t) / 0.8)
