@@ -148,6 +148,10 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   background colour; font + colour of the title, the artist line (also NOW PLAYING), the other text, and a
   "bottom line" about the method. Defaults = the approved look. Saved per painting as `style`; "Use for new
   paintings" writes `Zamelody Projects/style_defaults.json`. Fonts: bundled + the computer's own fonts.
+- `src/updater.py` – automatic updates for the Windows install: checks the GitHub branch every 15 min,
+  "Update now" downloads it, replaces only the app files (never `Zamelody Projects` or `.venv`), writes
+  `version.txt`, and quits with code 3; `Zamelody.bat` then restarts the app (and swaps in a new launcher /
+  installs new requirements if needed). Off for the .exe build and for a git checkout.
 - `src/report.py` – `description.txt` and `report.txt` (honest notes on what the formula did).
 - `src/pipeline.py`, `src/run_all.py` – run the steps (app / command line).
 - `examples/the_scream/` – the approved example; `make_markings.py` turned the old hand-coded masks

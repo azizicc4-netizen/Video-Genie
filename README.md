@@ -46,3 +46,7 @@ python run_all.py test                          The Scream: notes, audio, 6 prev
 python run_all.py                               The Scream: everything + the 4K video
 python run_all.py "..\Zamelody Projects\x\x.zamelody.json" [test]     any painting
 ```
+
+## Updates
+The app checks for a new version by itself. When one is ready, a green bar appears at the top:
+click **Update now**. The app restarts by itself; your paintings in `Zamelody Projects` are kept.
