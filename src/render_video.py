@@ -226,7 +226,8 @@ class Renderer:
             txt = ellipsize(d, f"{tr['name']}  →  {tr['instrument']}", self.f_leg, 780)
             d.text((cx + 50, y), txt, font=self.f_leg, fill=self.dim(0.123) + (255,))
         cx = 330 if n % 2 == 0 else 1180
-        d.text((cx + 50, 192 + (n // 2) * 66), 'black = no note', font=self.f_leg, fill=self.dim(0.43) + (255,))
+        d.text((cx + 50, 192 + (n // 2) * 66),
+               'black, white = no note' if any(t['role'] == 'white' for t in self.tracks) else 'black = no note', font=self.f_leg, fill=self.dim(0.43) + (255,))
         return np.asarray(im).astype(np.float32)
 
     def _panel(self, state):
@@ -295,6 +296,8 @@ class Renderer:
             v = self.pinfo.get(i, {})
             if v.get('role') == 'heartbeat' and 'on' in v and v['on'] <= t <= v['off'] + 0.5:
                 return 'heartbeat'
+            if v.get('role') == 'white':
+                return 'white · no note'
         return 'no colour'
 
     # ---------- one frame ----------

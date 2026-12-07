@@ -393,13 +393,16 @@ function showStats(p) {
   if (!st.brushed) { box.innerHTML = '<span class="muted">Nothing brushed yet. Brush over this part on the painting.</span>'; return; }
   let h = '';
   if (!st.counted) {
-    h = r.rhythm ? 'No dark pixels here. Drums need dark (black) areas.'
+    h = r.rhythm ? (p.role === 'white' ? 'No white or grey pixels here.' : 'No dark pixels here. Drums need dark (black) areas.')
       : 'None of these pixels has a colour (all black, white or grey), so no note.';
     box.innerHTML = `<span class="muted">${h}</span>`;
     return;
   }
   if (r.rhythm) {
-    h = `<div><span class="sw" style="background:${st.avg}"></span> ${st.counted.toLocaleString()} dark pixels</div>
+    h = p.role === 'white'
+      ? `<div><span class="sw" style="background:${st.avg}"></span> ${st.counted.toLocaleString()} white/grey pixels</div>
+      <div>White has no colour, so <b>no note</b> → <b>soft rhythm</b>.</div>`
+      : `<div><span class="sw" style="background:${st.avg}"></span> ${st.counted.toLocaleString()} dark pixels</div>
       <div>Black has no colour, so <b>no note</b> → <b>drums</b>.</div>`;
   } else {
     h = `<div><span class="sw" style="background:${st.avg}"></span> average colour → ${st.wl} nm → ${st.thz} THz → <b>${st.hz} Hz</b></div>`;

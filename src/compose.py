@@ -132,6 +132,15 @@ def compose(proj):
                     add(tr, i, bt, 0.2, lub, 105, None)
                     add(tr, i, bt + 0.28 * b, 0.2, dub, 75, None)
                     bt += b
+            elif role == 'white':                  # white/grey: no colour, so a soft hit, louder with more white
+                key, _ = drum_keys(tr['instrument'], role)
+                t = T0
+                while t < T1 - 1e-6:
+                    sub, x0, x1 = window(m, t, 0.5 * b)
+                    n = int(sub.sum())
+                    if n > 250 * k * b:
+                        add(tr, i, t, 0.2, key, 30 + min(n / (40000 * k * b), 1) * 70, (x0 + x1) / 2)
+                    t += 0.5 * b
             elif role == 'hits':
                 beat = b
                 h1, h2 = drum_keys(tr['instrument'], role)

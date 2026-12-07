@@ -52,7 +52,7 @@ def analyse(proj, score):
         ev = tr['events']
         row = dict(track=tr, events=len(ev))
         if tr['rhythm']:
-            row['notes'] = 'no note (black has no colour)'
+            row['notes'] = 'no note (white has no colour)' if tr['role'] == 'white' else 'no note (black has no colour)'
             rows.append(row)
             continue
         m = np.zeros(proj.shape, bool)
@@ -157,7 +157,10 @@ def write(proj, score, warnings=()):
     for row in rows:
         tr = row['track']
         if tr['rhythm']:
-            lines.append(f"⚫ {tr['name']} → {tr['instrument']} (black has no colour, so no note)")
+            if tr['role'] == 'white':
+                lines.append(f"⚪ {tr['name']} → {tr['instrument']} (white has no colour, so no note)")
+            else:
+                lines.append(f"⚫ {tr['name']} → {tr['instrument']} (black has no colour, so no note)")
         else:
             lines.append(f"{tr.get('emoji') or part_emoji.get(tr['name'].lower()) or emoji_for(tr['color'])} "
                          f"{tr['name']} → {tr['instrument']}")

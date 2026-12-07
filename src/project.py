@@ -216,7 +216,8 @@ class Project:
         if key not in self._cache:
             _, S, V = self._hsv()
             self._cache[key] = {'coloured': (S > 0.22) & (V > 0.18), 'bright': V > 0.35,
-                                'dark': V < 0.32}.get(name, np.ones(self.shape, bool))
+                                'dark': V < 0.32,
+                                'white': (S <= 0.22) & (V > 0.55)}.get(name, np.ones(self.shape, bool))
         return self._cache[key]
 
     # ---------- parts ----------

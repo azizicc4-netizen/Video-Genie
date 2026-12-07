@@ -4,6 +4,7 @@
 #   coloured: has a hue (saturation > 0.22 and brightness > 0.18). Black/white/grey give no note.
 #   bright:   brightness > 0.35 (a face or a lit object)
 #   dark:     brightness < 0.32 (dark figures: they have no colour, so they become rhythm)
+#   white:    no hue and brightness > 0.55 (clouds, snow, ice: no colour either, so rhythm too)
 ROLES = {
     'chords': dict(label='Big area → chords', filter='coloured', glow=0.32, blur=5,
                    gain=1.0, pan=0.0, rhythm=False,
@@ -23,6 +24,10 @@ ROLES = {
     'hits': dict(label='Dark figures → drum hits', filter='dark', glow=0.55, blur=8,
                  gain=0.9, pan=0.0, rhythm=True,
                  help='Black has no colour, so no note: two tom hits for each figure the line reaches.'),
+    'white': dict(label='White / grey area → soft rhythm', filter='white', glow=0.0, blur=5,
+                  gain=0.55, pan=0.2, rhythm=True,
+                  help='White has no colour either, so no note: a soft hit every half beat; '
+                       'the more white in the strip, the louder.'),
 }
 
 # General MIDI programs (0-based). 'drums' is channel 10.
@@ -48,11 +53,11 @@ DRUMS = [
     ('tambourine', (54, 54)), ('cowbell', (56, 56)),
 ]
 DRUM_KEYS = dict(DRUMS)
-ROLE_DRUMS = {'heartbeat': (36, 35), 'hits': (41, 43)}
+ROLE_DRUMS = {'heartbeat': (36, 35), 'hits': (41, 43), 'white': (70, 70)}
 
 
 def drum_keys(instrument, role):
     return DRUM_KEYS.get(instrument) or ROLE_DRUMS.get(role, (36, 35))
 
 DEFAULT_INSTRUMENT = {'chords': 'strings', 'pad2': 'choir', 'strokes': 'pizzicato',
-                      'focal': 'voices', 'heartbeat': 'drums', 'hits': 'drums'}
+                      'focal': 'voices', 'heartbeat': 'drums', 'hits': 'drums', 'white': 'drums'}

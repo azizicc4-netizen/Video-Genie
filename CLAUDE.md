@@ -205,3 +205,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - The mixer comes back with the saved volumes when a painting is reopened (`/api/mixer`, if the last preview's stems
   still match the parts). 1.5 s after a slider stops, the volumes are saved and `preview_mix.wav` is rebuilt from the
   stems (`/api/remix`, `render_audio.remix`, same result as a full render), so the preview music has the mix too.
+- Role **"White / grey area → soft rhythm"** (`white`, filter: no hue and brightness > 0.55): for clouds, snow, ice.
+  White has no colour, so no note: a soft hit (maracas/shaker, GM 70) every half beat, louder with more white in the
+  strip. Made for The Blue Marble (Apollo 17 photo, NASA, public domain), where 73% of the Earth is white.
