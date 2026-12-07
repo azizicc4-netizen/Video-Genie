@@ -168,8 +168,10 @@ def write(proj, score, warnings=()):
     tags = ' '.join(t for t in [hashtag(title), hashtag(artist) if artist else ''] if len(t) > 1)
     desc = (f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧\n\n"
             "Every note in this video comes from the painting itself. Each colour has its own real light "
-            "frequency,\nand that frequency becomes a musical note. As the line moves from left to right, "
-            "the painting plays itself.\n\n"
+            "frequency,\nand that frequency becomes a musical note. "
+            + ("As the line turns around the picture like a radar, " if score.get('scan') == 'radar'
+               else "As the line moves from left to right, ")
+            + "the painting plays itself.\n\n"
             + '\n'.join(lines) + '\n\n'
             + best + '\n\n'
             + f"Painting: {credit}\n\n"
@@ -207,7 +209,9 @@ def write(proj, score, warnings=()):
             'stems/      one WAV per part (General MIDI preview sound)',
             'preview_mix.wav   all parts with light reverb, -14 LUFS, true peak -1.5 dB',
             'short_4k.mp4      the 2160x3840 Short (if exported)',
-            'Timeline: silence 0-4 s, line crosses the painting 4-56 s, last chord fades to 60 s.']
+            ('Timeline: silence 0-4 s, the line turns 360° clockwise from 12 o\'clock 4-56 s, last chord fades to 60 s.'
+             if score.get('scan') == 'radar' else
+             'Timeline: silence 0-4 s, line crosses the painting 4-56 s, last chord fades to 60 s.')]
     with open(os.path.join(proj.out, 'report.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(rep) + '\n')
     return desc, notes

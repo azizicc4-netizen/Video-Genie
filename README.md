@@ -30,7 +30,7 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
    - **Dark figures**: role *heartbeat* or *drum hits*. Black has no colour, so no note. Choose its drum
      sound in *Instrument* (kick, floor tom, bongos, hand clap...); it stays a drum without a note.
    - Parts with the same name become one track. Everything is saved automatically.
-3. **Preview** (the YouTube title and description are shown here too; **✨ Title + description with Claude**
+3. **Preview** (*Scan*: left → right, or a ⟳ 360° radar for round pictures such as planets; the YouTube title and description are shown here too; **✨ Title + description with Claude**
    suggests a title and writes the honest sentence): after *Make preview*, the **🎚 Mixer** has one slider per instrument: press *Play with these
    volumes* and move them while it plays. The volumes are saved and used by the export. **Tempo** (usual 60 BPM; 40–120). **✨ Suggest with Claude** looks at the painting's mood
    and suggests a tempo with a short reason; you choose *Use it* or *No, keep mine*. The line still takes

@@ -141,7 +141,8 @@ def project_info(p, masks=True):
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
                 yt_title=report_title(p), video_outdated=video_outdated(p),
-                style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p))
+                style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p),
+                scan=p.data.get('scan') or 'line')
 
 
 def compose_bpm(p):
@@ -154,7 +155,7 @@ def video_fp(p):
     import hashlib
     d = p.data
     keys = dict(parts=[{k: v for k, v in pt.items() if k not in ('uid', 'emoji')} for pt in d.get('parts', [])],
-                style=stylemod.get(p), bpm=d.get('bpm'),
+                style=stylemod.get(p), bpm=d.get('bpm'), scan=d.get('scan'),
                 details=[d.get(k) for k in ('title', 'artist', 'year')])
     return hashlib.sha1(json.dumps(keys, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -549,6 +550,20 @@ def tempo():
     return jsonify(bpm=compose.bpm_of(p))
 
 
+@app.route('/api/scan', methods=['POST'])
+def scan():
+    """How the line moves: 'line' (left to right, usual) or 'radar' (360°, clockwise from 12 o'clock)."""
+    import compose
+    p = proj()
+    with LOCK:
+        if request.json.get('scan') == 'radar':
+            p.data['scan'] = 'radar'
+        else:
+            p.data.pop('scan', None)
+        p.save()
+    return jsonify(scan=compose.scan_of(p))
+
+
 @app.route('/api/suggest_tempo', methods=['POST'])
 def suggest_tempo():
     """Claude suggests a tempo from the painting's mood. Nothing is saved: the owner decides."""
@@ -612,7 +627,7 @@ def style_frame():
     with STYLE_LOCK:
         with LOCK:
             data = copy.deepcopy(p.data)
-        key = json.dumps([data.get('parts'), data.get('bpm')], sort_keys=True)
+        key = json.dumps([data.get('parts'), data.get('bpm'), data.get('scan')], sort_keys=True)
         snap = Project(p.path, data)
         snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
         snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}

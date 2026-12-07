@@ -34,6 +34,19 @@ def bpm_of(proj):
     except (TypeError, ValueError):
         return BPM
 HIGH = 1500 / 2176                     # strokes above this height (fraction from top) go an octave up
+SCANS = ('line', 'radar')              # left -> right (approved), or 360° clockwise from 12 o'clock
+
+
+def scan_of(proj):
+    s = proj.data.get('scan')
+    return s if s in SCANS else 'line'
+
+
+def angle_map(H, W):
+    """0..1 per pixel: the radar line's turn from 12 o'clock, clockwise, around the picture's centre."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    a = np.arctan2(xx - (W - 1) / 2, -(yy - (H - 1) / 2))       # 0 = up, clockwise positive
+    return ((a / (2 * np.pi)) % 1.0).astype(np.float32)
 
 
 def compose(proj):
@@ -50,9 +63,29 @@ def compose(proj):
     def t_of_x(x):
         return T0 + x / W * (T1 - T0)
 
-    def window(mask, t, dt):
-        x0, x1 = int(x_of_t(t)), int(x_of_t(t + dt))
-        return mask[:, x0:x1], x0, x1
+    radar = scan_of(proj) == 'radar'
+    if radar:
+        POS = angle_map(H, W) * W          # where the radar line is, on the same 0..W scale as x
+
+        def window(mask, t, dt):           # the slice of the circle the line sweeps between t and t+dt
+            x0, x1 = x_of_t(t), x_of_t(t + dt)
+            return mask & (POS >= x0) & (POS < x1), 0, W
+
+        def positions(m):
+            return POS[m]
+
+        def profile(m):
+            return np.bincount(POS[m].astype(np.int64), minlength=W)[:W]
+    else:
+        def window(mask, t, dt):
+            x0, x1 = int(x_of_t(t)), int(x_of_t(t + dt))
+            return mask[:, x0:x1], x0, x1
+
+        def positions(m):
+            return np.where(m.any(axis=0))[0]
+
+        def profile(m):
+            return m.sum(0)
 
     tracks = proj.tracks()
     part_info = {}
@@ -68,7 +101,7 @@ def compose(proj):
             m = proj.mask(i)
             role = proj.parts[i]['role']
             info = part_info[i] = dict(role=role, track=tr['file'])
-            cols = np.where(m.any(axis=0))[0]
+            cols = positions(m)
             if cols.size:
                 info['on'], info['off'] = t_of_x(cols.min()), t_of_x(cols.max())
             if role == 'chords':
@@ -118,7 +151,11 @@ def compose(proj):
                 fnote = Counter(NOTE[m].tolist()).most_common(1)[0][0]
                 add(tr, i, f_on, f_off - f_on + 2.0, fnote, 70, float(cols.mean()))
                 acc = proj.parts[i].get('accent')
-                ax = float(acc[0]) if acc else float(np.where(m)[1].mean())
+                if radar:
+                    ax = float(POS[min(max(int(acc[1]), 0), H - 1), min(max(int(acc[0]), 0), W - 1)]
+                               if acc else cols.mean())
+                else:
+                    ax = float(acc[0]) if acc else float(np.where(m)[1].mean())
                 add(tr, i, t_of_x(ax), 3.0, fnote + 12, 100, ax)   # same note, an octave up
                 info['note'] = int(fnote)
             elif role == 'heartbeat':
@@ -144,7 +181,7 @@ def compose(proj):
             elif role == 'hits':
                 beat = b
                 h1, h2 = drum_keys(tr['instrument'], role)
-                for a, b in figures(m, k):
+                for a, b in figures(profile(m), k):
                     tc = t_of_x((a + b) / 2)
                     add(tr, i, tc, 0.6, h1, 100, (a + b) / 2)
                     add(tr, i, tc + 0.5 * beat, 0.6, h2, 80, (a + b) / 2)
@@ -159,12 +196,12 @@ def compose(proj):
             if ch == 9:
                 ch = 10
     return dict(tracks=tracks, parts={str(i): v for i, v in part_info.items()},
-                T0=T0, T1=T1, END=END, W=W, H=H, bpm=bpm)
+                T0=T0, T1=T1, END=END, W=W, H=H, bpm=bpm, scan='radar' if radar else 'line')
 
 
-def figures(m, k):
-    """Column ranges of separate dark figures (small gaps joined, tiny specks ignored)."""
-    cols = m.sum(0)
+def figures(cols, k):
+    """Ranges of separate dark figures along the scan (small gaps joined, tiny specks ignored).
+    cols = how many pixels of the part are at each position of the line."""
     on = ndimage.binary_closing(cols > 0, structure=np.ones(5))
     lab, n = ndimage.label(on)
     out = []

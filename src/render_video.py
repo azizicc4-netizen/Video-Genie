@@ -103,6 +103,21 @@ class Renderer:
         self.f_note = _font(semi, 54)
         self.f_head = _font(semi, 46)
         self._layout()
+        self.radar = score.get('scan') == 'radar'
+        if self.radar:                   # 360° scan: pixel positions around the picture's centre
+            yy, xx = np.mgrid[0:self.PH, 0:self.PW].astype(np.float32)
+            self.RX, self.RY = xx - (self.PW - 1) / 2, yy - (self.PH - 1) / 2
+            self.RR = np.hypot(self.RX, self.RY)
+            self.RA = ((np.arctan2(self.RX, -self.RY) / (2 * np.pi)) % 1.0).astype(np.float32)
+            # the line reaches as far as the marked parts do (e.g. the edge of the Earth), never into the text
+            H, W = proj.shape
+            far = 0.0
+            for i in self.pinfo:
+                m = proj.raw_mask(i)
+                if m.any():
+                    ys, xs = np.where(m[::4, ::4])
+                    far = max(far, float(np.hypot(xs * 4 - (W - 1) / 2, ys * 4 - (H - 1) / 2).max()))
+            self.RMAX = min(far * self.PW / W + 10, min(self.PW, self.PH) / 2) if far else min(self.PW, self.PH) / 2
         self._static()
         self._masks()
         self.INTRO = self._intro_layer()
@@ -300,6 +315,34 @@ class Renderer:
                 return 'white · no note'
         return 'no colour'
 
+    def _radar(self, f, turn, t):
+        """The 360° scan: a line from the centre, turning clockwise from 12 o'clock; parts glow near it."""
+        PX, PY, PW, PH = self.PX, self.PY, self.PW, self.PH
+        d = (self.RA - turn + 0.5) % 1.0 - 0.5                 # turn between each pixel and the line
+        arc = np.abs(d) * (2 * np.pi) * self.RR                # the same distance in pixels, along the circle
+        near = arc < 170
+        reg = f[PY:PY + PH, PX:PX + PW]
+        if self.GM and near.any():
+            g = np.where(near, np.exp(-(arc / 75.0) ** 2), 0).astype(np.float32)
+            w = np.zeros((PH, PW), np.float32)
+            for i, gm in self.GM.items():
+                role = self.pinfo[i]['role']
+                env, _ = active(self.pev.get(i, []), t, rel=0.2 if role == 'hits' else 0.25)
+                if env > 0:
+                    w = np.maximum(w, gm * (env * ROLES[role]['glow']))
+            a = (w * g)[..., None]
+            reg[:] = reg + (255 - reg) * a
+        # the line itself, with a soft halo (from the centre to the edge of the picture)
+        th = 2 * np.pi * turn
+        ux, uy = np.sin(th), -np.cos(th)
+        along = self.RX * ux + self.RY * uy
+        perp = np.abs(self.RX * uy - self.RY * ux)
+        on = (along > 0) & (along < self.RMAX) & (perp < 28)
+        ha = np.where(on, np.exp(-(perp / 10.0) ** 2) * 0.35, 0)
+        ha[on & (perp < 3)] = 0.92
+        ha = ha.astype(np.float32)[..., None]
+        reg[:] = reg * (1 - ha) + 255 * ha
+
     # ---------- one frame ----------
     def frame(self, t):
         T0, T1, END = self.T0, self.T1, self.END
@@ -319,7 +362,9 @@ class Renderer:
             blend(f, self.END_L, self.INTRO_Y, min(1.0, (t - T1 - 0.5) / 0.8))
 
         # glow + scan line
-        if T0 <= t <= T1:
+        if T0 <= t <= T1 and self.radar:
+            self._radar(f, (t - T0) / (T1 - T0), t)
+        elif T0 <= t <= T1:
             lx = (t - T0) / (T1 - T0) * PW
             x0, x1 = int(max(0, lx - 170)), int(min(PW, lx + 170))
             if x1 > x0:

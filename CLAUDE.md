@@ -208,3 +208,7 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - Role **"White / grey area → soft rhythm"** (`white`, filter: no hue and brightness > 0.55): for clouds, snow, ice.
   White has no colour, so no note: a soft hit (maracas/shaker, GM 70) every half beat, louder with more white in the
   strip. Made for The Blue Marble (Apollo 17 photo, NASA, public domain), where 73% of the Earth is white.
+- **Scan: 360° radar** (owner, Dec 2026; the "space mode" idea, scan part only). Saved as `scan: 'radar'`
+  (default 'line' = approved). The line starts at 12 o'clock and turns clockwise once around the picture's centre in
+  4-56 s; compose uses the angle of each pixel instead of its x (`compose.angle_map`), the video draws a line from the
+  centre that stops where the marked parts end, and the glow follows it. Notes still come only from the colours.

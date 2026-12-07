@@ -823,7 +823,11 @@ function bpmWord(b) {
   return b === 60 ? '(usual: 1 beat = 1 second)' : b < 60 ? '(slower)' : '(faster)';
 }
 function showBpm(b) { $('#bpm').value = b; $('#bpmVal').textContent = b; $('#bpmWord').textContent = bpmWord(b); }
-function loadTempo() { if (S.info) showBpm(S.info.bpm || 60); }
+function loadTempo() { if (S.info) { showBpm(S.info.bpm || 60); $('#scanSel').value = S.info.scan || 'line'; } }
+$('#scanSel').onchange = async () => {
+  try { const r = await api('/api/scan', { scan: $('#scanSel').value }); S.info.scan = r.scan; styleSample(); }
+  catch (e) { toast(e.message, true); }
+};
 let bpmTimer;
 async function saveBpm(b) {
   bpmTimer = null;

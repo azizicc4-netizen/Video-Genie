@@ -160,13 +160,18 @@
         <button id="bpmSuggest" title="Claude looks at the painting's mood and suggests a tempo. You decide.">✨ Suggest with Claude</button>
       </div>
     </div>
+    <div class="row"><b>Scan</b>
+      <select id="scanSel">
+        <option value="line">Line, left → right (usual)</option>
+        <option value="radar">⟳ 360° radar, clockwise from 12 o'clock (round pictures: planets, rose windows…)</option>
+      </select></div>
     <div class="row bpmRow"><input type="range" id="bpm" min="40" max="120" step="1" value="60">
       <b><span id="bpmVal">60</span> BPM</b> <span id="bpmWord" class="muted"></span></div>
     <div id="bpmIdea" class="idea hidden">
       <span>✨ Claude suggests <b id="bpmIdeaVal"></b>: <span id="bpmIdeaWhy"></span></span>
       <span class="row"><button class="primary" id="bpmUse">Use it</button><button id="bpmKeep">No, keep mine</button></span>
     </div>
-    <p class="hint">The line always crosses the painting in 52 seconds. The tempo only changes how often the notes
+    <p class="hint">The line always takes 52 seconds (left to right, or once around). The tempo only changes how often the notes
       play (chords every 2 beats, short notes every half beat, heartbeat every beat). The notes still come only
       from the colours. Make a new preview to hear it.</p>
   </div>
