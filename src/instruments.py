@@ -40,7 +40,10 @@ INSTRUMENTS = [
     ('choir pad', 91), ('halo pad', 94),
     ('viola', 41), ('contrabass', 43), ('timpani', 47), ('tuba', 58), ('english horn', 69),
     ('bassoon', 70), ('sitar', 104), ('shamisen', 106), ('koto', 107), ('kalimba', 108),
-    ('shakuhachi', 77), ('drums', None),
+    ('shakuhachi', 77),
+    # space sounds, after NASA's sonifications (Chandra): struck for points of light, soft for clouds
+    ('xylophone', 13), ('brass section', 61), ('pure tone', 79), ('space pad', 88), ('crystal', 98),
+    ('drums', None),
 ]
 PROGRAM = dict(INSTRUMENTS)
 
@@ -50,7 +53,7 @@ DRUMS = [
     ('drums', None), ('kick drum', (36, 35)), ('deep kick', (35, 35)), ('floor tom', (41, 41)),
     ('low toms', (41, 43)), ('high toms', (45, 47)), ('bongos', (61, 60)), ('congas', (64, 63)),
     ('timbales', (66, 65)), ('side stick', (37, 37)), ('hand clap', (39, 39)), ('shaker', (70, 70)),
-    ('tambourine', (54, 54)), ('cowbell', (56, 56)),
+    ('tambourine', (54, 54)), ('cowbell', (56, 56)), ('triangle', (81, 80)), ('bell cymbal', (53, 53)),
 ]
 DRUM_KEYS = dict(DRUMS)
 ROLE_DRUMS = {'heartbeat': (36, 35), 'hits': (41, 43), 'white': (70, 70)}

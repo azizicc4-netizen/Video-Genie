@@ -212,3 +212,6 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
   (default 'line' = approved). The line starts at 12 o'clock and turns clockwise once around the picture's centre in
   4-56 s; compose uses the angle of each pixel instead of its x (`compose.angle_map`), the video draws a line from the
   centre that stops where the marked parts end, and the glow follows it. Notes still come only from the colours.
+- **Space sounds** (owner, Dec 2026, inspired by NASA/Chandra sonifications: struck sounds for points of light,
+  soft sounds for clouds, one instrument family per layer): added xylophone 13, brass section 61, pure tone 79,
+  space pad 88, crystal 98, and drum sounds triangle (81/80) and bell cymbal (53). Notes still come only from colours.
