@@ -93,8 +93,8 @@ def compose(proj):
         tr['events'] = []
 
     def add(tr, part, t, dur, note, vel, x=None):
-        tr['events'].append(dict(t=round(t, 3), dur=round(dur, 3), note=int(note),
-                                 vel=int(np.clip(vel, 1, 127)), x=x, p=part))
+        tr['events'].append(dict(t=round(float(t), 3), dur=round(float(dur), 3), note=int(note),
+                                 vel=int(np.clip(vel, 1, 127)), x=None if x is None else float(x), p=part))
 
     for tr in tracks:
         for i in tr['parts']:
@@ -103,7 +103,7 @@ def compose(proj):
             info = part_info[i] = dict(role=role, track=tr['file'])
             cols = positions(m)
             if cols.size:
-                info['on'], info['off'] = t_of_x(cols.min()), t_of_x(cols.max())
+                info['on'], info['off'] = float(t_of_x(cols.min())), float(t_of_x(cols.max()))
             if role == 'chords':
                 t = T0
                 while t < T1 - 1e-6:
@@ -248,7 +248,7 @@ def run(proj, log=print):
     for tr in score['tracks']:
         write_midi(tr, os.path.join(mdir, tr['file'] + '.mid'), score['bpm'])
     with open(proj.work('events.json'), 'w') as f:
-        json.dump(score, f)
+        json.dump(score, f, default=float)
     for tr in score['tracks']:
         used = Counter(name(e['note']) for e in tr['events']) if not tr['rhythm'] else {}
         log(f"{tr['name']} ({tr['instrument']}): {len(tr['events'])} notes "
