@@ -142,7 +142,15 @@ def project_info(p, masks=True):
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
                 yt_title=report_title(p), video_outdated=video_outdated(p),
                 style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p),
-                scan=p.data.get('scan') or 'line')
+                scan=p.data.get('scan') or 'line', mode=p.data.get('mode') or 'scan')
+
+
+def tracks_of(p):
+    """The tracks of the painting's mode: marked parts (scan) or colour groups (whole painting)."""
+    import whole
+    if whole.is_whole(p):
+        return whole.compose(p)['tracks']
+    return p.tracks()
 
 
 def compose_bpm(p):
@@ -155,7 +163,7 @@ def video_fp(p):
     import hashlib
     d = p.data
     keys = dict(parts=[{k: v for k, v in pt.items() if k not in ('uid', 'emoji')} for pt in d.get('parts', [])],
-                style=stylemod.get(p), bpm=d.get('bpm'), scan=d.get('scan'),
+                style=stylemod.get(p), bpm=d.get('bpm'), scan=d.get('scan'), mode=d.get('mode'), whole=d.get('whole'),
                 details=[d.get(k) for k in ('title', 'artist', 'year')])
     return hashlib.sha1(json.dumps(keys, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -550,6 +558,119 @@ def tempo():
     return jsonify(bpm=compose.bpm_of(p))
 
 
+@app.route('/api/mode', methods=['POST'])
+def mode():
+    """'scan' (the line plays the parts you mark) or 'whole' (the whole painting plays at once)."""
+    p = proj()
+    with LOCK:
+        if request.json.get('mode') == 'whole':
+            p.data['mode'] = 'whole'
+        else:
+            p.data.pop('mode', None)
+        p.save()
+    return jsonify(mode=p.data.get('mode') or 'scan')
+
+
+def whole_view(p):
+    import whole
+    sc = whole.compose(p)
+    st = whole.settings(p)
+    trk = {t['group']: t for t in sc['tracks']}
+    steps = {0.5: '8th notes', 1.0: 'quarter notes', 2.0: 'half notes', 4.0: 'whole notes'}
+    groups = []
+    for g in sc['groups']:
+        t = trk.get(g['id'])
+        groups.append(dict(
+            id=g['id'], name=g['name'], auto_name=g['auto_name'], kind=g['kind'],
+            color=list(whole.dot_colour(g)), area=round(g['area'] * 100, 1),
+            label=whole.label(g, sc['style']), instrument=g['instrument'],
+            cell=' · '.join(g['cell']) if g.get('cell') else '',
+            notes=[name(x) for x in g['notes']], formula=[name(x) for x in g['formula']],
+            moved=[f'{a} → {b}' for a, b in g.get('moved', [])],
+            rhythm=(steps.get(g['step'], '') if t else 'no sound') if g['kind'] != 'white' else 'rolled, every 4 s',
+            bass=bool(g.get('bass')), volume=t['volume'] if t else None))
+    return dict(settings=dict(style=st['style'], groups=st['groups'], soft=st['soft']),
+                key=sc['key'], groups=groups, honest=whole.honest_lines(sc))
+
+
+@app.route('/api/whole', methods=['GET', 'POST'])
+def whole_route():
+    """'Whole painting' mode: the colour groups (GET), or change the settings / names (POST)."""
+    p = proj()
+    if request.method == 'POST':
+        b = request.json or {}
+        with LOCK:
+            w = p.data.setdefault('whole', {})
+            if b.get('style') in ('ensemble', 'piano'):
+                w['style'] = b['style']
+            if 'groups' in b:
+                w['groups'] = b['groups'] if b['groups'] in (3, 4, 5, 6) else 'auto'
+                w.pop('names', None)                 # other groups: the old names no longer fit
+                w.pop('volume', None)
+            if 'soft' in b:
+                w['soft'] = b['soft'] if b['soft'] in (0, 1, 2) else 0
+                w.pop('names', None)
+                w.pop('volume', None)
+            if 'name' in b:                          # {"id": 2, "name": "Poppies"}
+                names = w.setdefault('names', {})
+                nm = ' '.join(str(b['name'].get('name') or '').split())[:40]
+                if nm:
+                    names[str(int(b['name']['id']))] = nm
+                else:
+                    names.pop(str(int(b['name']['id'])), None)
+            p.save()
+    try:
+        return jsonify(whole_view(p))
+    except Exception as e:
+        traceback.print_exc()
+        return err(f'Could not read the colours: {e}')
+
+
+@app.route('/api/whole_map')
+def whole_map():
+    """The painting, small, with one colour group shown and the rest dimmed (id=-1: the painting)."""
+    import whole
+    p = proj()
+    gid = int(request.args.get('id', -1))
+    img = p.img
+    k = 700 / max(img.shape[:2])
+    im = Image.fromarray(img).resize((max(1, round(img.shape[1] * k)), max(1, round(img.shape[0] * k))), Image.LANCZOS)
+    if gid >= 0:
+        a = np.asarray(im).astype(np.float32)
+        lab = whole.label_image(a.astype(np.uint8), whole.compose(p))
+        a = np.where((lab == gid)[..., None], a, a * 0.18 + 8)
+        im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    buf = io.BytesIO()
+    im.save(buf, 'JPEG', quality=85)
+    buf.seek(0)
+    return send_file(buf, mimetype='image/jpeg', max_age=0)
+
+
+@app.route('/api/whole_name', methods=['POST'])
+def whole_name():
+    """Claude looks at one colour group (outlined on the painting) and says what it is."""
+    import whole
+    p = proj()
+    sc = whole.compose(p)
+    gid = int(request.json.get('id'))
+    lab = whole.label_image(p.img, sc)
+    m = ndimage_open(lab == gid)
+    try:
+        return jsonify(name=namer.name_part(p, m))
+    except ValueError as e:
+        return err(str(e))
+    except Exception as e:
+        traceback.print_exc()
+        return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
+
+
+def ndimage_open(m):
+    """Drop single stray pixels, so the outline Claude sees is the group's real shapes."""
+    from scipy import ndimage
+    o = ndimage.binary_opening(m, iterations=2)
+    return o if o.any() else m
+
+
 @app.route('/api/scan', methods=['POST'])
 def scan():
     """How the line moves: 'line' (left to right, usual) or 'radar' (360°, clockwise from 12 o'clock)."""
@@ -627,15 +748,23 @@ def style_frame():
     with STYLE_LOCK:
         with LOCK:
             data = copy.deepcopy(p.data)
-        key = json.dumps([data.get('parts'), data.get('bpm'), data.get('scan')], sort_keys=True)
+        key = json.dumps([data.get('parts'), data.get('bpm'), data.get('scan'), data.get('mode'), data.get('whole')],
+                         sort_keys=True)
         snap = Project(p.path, data)
         snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
         snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
         cached = STATE.get('score')
+        whole_mode = data.get('mode') == 'whole'
         if not cached or cached[0] != key:
-            cached = (key, compose.compose(snap))
+            import whole
+            cached = (key, whole.compose(snap) if whole_mode else compose.compose(snap))
             STATE['score'] = cached
-        im = Image.fromarray(render_video.Renderer(snap, cached[1]).frame(t)).resize((540, 960), Image.LANCZOS)
+        if whole_mode:                       # the look only: no glow in the sample
+            import render_whole
+            r = render_whole.WholeRenderer(snap, cached[1], env={})
+        else:
+            r = render_video.Renderer(snap, cached[1])
+        im = Image.fromarray(r.frame(t)).resize((540, 960), Image.LANCZOS)
     buf = io.BytesIO()
     im.save(buf, 'JPEG', quality=90)
     buf.seek(0)
@@ -660,7 +789,7 @@ def start_job(kind, fn):
         snap = Project(p.path, copy.deepcopy(p.data))        # work on a copy: you can keep editing
         snap._img, snap.full_size, snap.H, snap.W = p._img, p.full_size, p.H, p.W
         snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
-        if not snap.tracks():
+        if not snap.data.get('mode') == 'whole' and not snap.tracks():
             return err('Mark at least one part first (step 2).')
         cancel = threading.Event()
         JOB.update(kind=kind, running=True, log=[], progress=0.0, frames=None, started=time.time(),
@@ -708,8 +837,9 @@ def preview():
                     tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'],
                                  file=t['file'], notes=len(t['events']), rhythm=t['rhythm'],
                                  volume=t.get('volume', 100), level=levels.get(t['file'], 0.0),
+                                 group=t.get('group'),
                                  used=' '.join(name(n) for n in sorted({e['note'] for e in t['events']}))
-                                 if not t['rhythm'] else 'no note')
+                                 if not t['rhythm'] or t.get('kind') == 'white' else 'no note')
                             for t in score['tracks']])
     return start_job('preview', fn)
 
@@ -748,12 +878,13 @@ def mixer():
     """The mixer of the last preview, with the saved volumes (so it is there again after reopening)."""
     import render_audio
     p = proj()
-    tracks = p.tracks()
+    tracks = tracks_of(p)
     levels = render_audio.stems_for(p, tracks)
     if levels is None:
         return jsonify(tracks=None)
     return jsonify(tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'], file=t['file'],
-                                volume=t['volume'], level=levels[t['file']]) for t in tracks])
+                                volume=t['volume'], level=levels[t['file']], group=t.get('group'))
+                           for t in tracks])
 
 
 @app.route('/api/remix', methods=['POST'])
@@ -763,9 +894,15 @@ def remix():
     if JOB['running']:
         return err('Please wait until the current job has finished.')
     p = proj()
+    vols = (request.json or {}).get('whole_volume')
+    if vols is not None:                       # 'whole painting' mode: the group volumes, saved here
+        with LOCK:
+            w = p.data.setdefault('whole', {})
+            w['volume'] = {str(k): int(min(max(int(v), 0), 150)) for k, v in vols.items()}
+            p.save()
     with MIX_LOCK:
         try:
-            render_audio.remix(p, p.tracks())
+            render_audio.remix(p, tracks_of(p))
         except FileNotFoundError as e:
             return err(str(e))
         except Exception as e:
@@ -801,10 +938,10 @@ def final_music():
     path = p.work('final_music' + ext)
     f.save(path)
     try:
-        out = pipeline.replace_audio(p, path)
+        out, warns = pipeline.replace_audio(p, path)
     except Exception as e:
         return err(str(e))
-    return jsonify(video=os.path.basename(out))
+    return jsonify(video=os.path.basename(out), warnings=warns)
 
 
 @app.route('/api/open_folder', methods=['POST'])

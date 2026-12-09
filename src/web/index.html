@@ -11,7 +11,7 @@
   <div class="brand"><span class="logo">ZAMELODY</span><span class="tag">Art → Music</span></div>
   <nav id="steps">
     <button data-step="1"><b>1</b> Painting</button>
-    <button data-step="2"><b>2</b> Mark the parts</button>
+    <button data-step="2"><b>2</b> <span id="step2Label">Mark the parts</span></button>
     <button data-step="3"><b>3</b> Preview</button>
     <button data-step="4"><b>4</b> Export</button>
   </nav>
@@ -81,10 +81,15 @@
           <label>Museum<input name="museum"></label>
           <label>Emoji<input name="emoji" maxlength="8"></label>
         </div>
+        <label>How the painting plays
+          <select id="modeSel" class="plain">
+            <option value="scan">Scan line: you mark the parts, a line plays them in turn</option>
+            <option value="whole">Whole painting: colour groups, all at once (no line)</option>
+          </select></label>
         <div id="detailsWarn"></div>
         <div class="row">
           <button type="button" id="btnIdentify" title="Claude recognises the painting and fills in the details">✨ Recognise this painting</button>
-          <button class="primary" type="button" data-go="2">Next: mark the parts →</button>
+          <button class="primary" type="button" data-go="2" id="next2">Next: mark the parts →</button>
         </div>
         <p class="hint" id="identifyNote"></p>
       </form>
@@ -94,6 +99,30 @@
 
 <!-- STEP 2 -->
 <section id="step2" class="step hidden">
+  <div id="wholeBox" class="card hidden">
+    <div class="row between"><h2>Colour groups</h2>
+      <div class="row" style="margin-top:0">
+        <button id="wNameAll" title="Claude looks at each group and names it (poppies, sky, trees…)">✨ Name the groups</button>
+        <button class="primary" data-go="3">Next: preview →</button></div></div>
+    <div class="row wset">
+      <span><b>Sound</b> <span class="seg" id="wStyle">
+        <button data-v="ensemble">🎻 Ensemble</button><button data-v="piano">🎹 Piano</button></span></span>
+      <label class="inline">Groups <select id="wGroups" class="plain">
+        <option value="auto">auto (4–5)</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <label class="inline">Painting <select id="wSoft" class="plain">
+        <option value="0">normal</option><option value="1">soft, faded (Monet)</option><option value="2">very soft (Turner)</option></select></label>
+    </div>
+    <p id="wKey" class="keyline"></p>
+    <div class="wgrid">
+      <img id="wImg" alt="">
+      <div id="wGroupsList"></div>
+    </div>
+    <ul id="wHonest" class="hint"></ul>
+    <p class="hint">The groups are found from the colours. Give each a name (or ✨ let Claude). The instrument, rhythm and
+      volume come from the formula: warm/cool, vivid/muted, light/dark, and the brushstrokes. <b>White plays every note;
+      black has no light</b> (silence on the piano, a soft drum in the ensemble). The harmony filter moves a note at most
+      a whole tone, and every move is listed here and in the report.</p>
+  </div>
   <div class="editor">
     <div class="canvasCol">
       <div class="toolbar">
@@ -153,7 +182,7 @@
 
 <!-- STEP 3 -->
 <section id="step3" class="step hidden">
-  <div class="card">
+  <div class="card" id="tempoCard">
     <div class="row between"><h2>Tempo</h2>
       <div class="row">
         <button id="bpmReset" title="Back to the usual Zamelody tempo">↺ 60 (usual)</button>

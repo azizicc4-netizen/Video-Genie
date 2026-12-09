@@ -215,3 +215,36 @@ Museum of Norway...), Google Arts & Culture, Wikimedia Commons. Warn if the imag
 - **Space sounds** (owner, Dec 2026, inspired by NASA/Chandra sonifications: struck sounds for points of light,
   soft sounds for clouds, one instrument family per layer): added xylophone 13, brass section 61, pure tone 79,
   space pad 88, crystal 98, and drum sounds triangle (81/80) and bell cymbal (53). Notes still come only from colours.
+
+## Part 2: "Whole painting" mode (owner, Dec 2026)
+The owner's second brief. Chosen per painting in step 1 ("How the painting plays"), saved as `mode: 'whole'`
+(no `mode` = the scan line above, unchanged). Settings in `whole` (`style` ensemble|piano, `groups` auto|3-6,
+`soft` 0|1|2, `names`, `volume`). Code: `src/whole.py` (groups, instrument formula, harmony filter, music, report),
+`src/render_whole.py` (the video), routes `/api/mode`, `/api/whole`, `/api/whole_map`, `/api/whole_name`.
+- No scan line; the painting never moves. Coloured pixels = S > 0.2 (0.15 / 0.12 for soft, faded paintings) and
+  V > 0.18, split by hue (circular k-means) into 4-5 groups; all colourless pixels = one more group (white if its
+  mean V >= 0.5, else black). Notes = each group's 3 most common formula notes (formula unchanged).
+- Instrument from warm (hue < 65° or > 300°) / vivid (S >= 0.45) / light (V >= 0.5), the owner's table; the biggest
+  group in a cell gets the 1st choice. Velocity = 30 + 97·S·(0.5 + 0.5·V); mix level ∝ √area (drum × 0.45).
+  Rhythm by brushstroke texture (mean Sobel of the blurred luminance): busiest 8ths, next two quarters, then halves,
+  calmest whole notes.
+- **Harmony filter (only in this mode, the owner's rule):** the colours choose a major key (area-weighted pitch
+  classes; prefer a key whose main chord holds the biggest colour's note); each group's main note snaps to the
+  chord (least-used chord note on a tie), the darkest colour is the bass (root or 5th); held notes stay in the chord,
+  fast notes in the scale; at most a whole tone; if two notes become one, the next formula note is used. Every move
+  is listed in the step-2 panel and the report. Octave by brightness: darkest 2 ... brightest 5.
+- White = every note (all colour groups' two main notes, octave 5, rolled 0.07 s, every 4 s, vel ~40);
+  black = silence (piano) or a soft low drum (ensemble). Piano mode: every group on GM 0, labels bass / left hand /
+  right hand / high notes, notes ring (max(step × 1.3, 0.6 s)).
+- Music 2-58 s, silent by 59.5 s; quiet start, peak ~40 s (velocity), ±4 random (seeded); 16 s swells as CC11,
+  neighbours in pitch half a cycle apart. GeneralUser GS (`assets/GeneralUser-GS.sf2`) for this mode only.
+- Glow from each group's real audio (stems): 0.25·level + 0.9·attack (attack = level − its last 0.6 s average),
+  strength (0.18 + 0.5·vel/127)·(1 − 0.7·min(area/0.4, 1)); pixel × (1 + glow), capped at 246 (never white),
+  plus a faint halo in the group colour; masks blurred (σ 3 px) so JPEG blocks never show.
+- Layout: portrait bottom-aligned, 340 px top fade; landscape bottom ~560 px above the frame bottom, fades 190/150.
+  The sentence ("… plays at once." / "… plays one piano.") stays until 57 s; legend 0-20 s; NOW PLAYING with live
+  level bars from 20 s; the end question after 57 s. Video bitrate stays 40 Mbps (the brief says CRF 17, but the
+  owner asked earlier for real 4K bitrate; CRF 17 gave ~2 Mbps).
+- Exports also `midi.zip` and `audio.zip`; title "[Artist]'s [Painting], Turned Into Music [emoji] #Shorts" and the
+  short description. "Import my music" (both modes): checks it starts with the music (2 s here, 4 s in scan mode) and
+  is 60 s, then two-pass loudnorm to −14 LUFS / TP −1.5 dB, video stream copied.

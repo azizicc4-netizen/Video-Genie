@@ -130,6 +130,9 @@ def fingerprint(rows, notes):
 
 def yt_title(proj):
     """The YouTube title: the owner's own (or Claude's suggestion, which he can change), else the template."""
+    if proj.data.get('mode') == 'whole':
+        import whole
+        return whole.yt_title(proj)
     own = ' '.join(str(proj.data.get('yt_title') or '').split())
     if own:
         return own[:100]

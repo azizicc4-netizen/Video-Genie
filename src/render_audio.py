@@ -19,12 +19,14 @@ def render_track(tr, end):
                            '.venv\\Scripts\\python -m pip install --no-deps tinysoundfont')
     ch = tr['channel']
     s = tinysoundfont.Synth(samplerate=SR)
-    sf = s.sfload(config.SOUNDFONT)
+    sf = s.sfload(tr.get('sf') or config.SOUNDFONT)
     s.program_select(ch, sf, 128 if ch == 9 else 0, 0 if ch == 9 else tr['program'], is_drums=(ch == 9))
     ev = []
     for e in tr['events']:
         ev.append((e['t'], 1, e['note'], e['vel']))
         ev.append((e['t'] + e['dur'], 0, e['note'], 0))
+    for t, ctl, val in tr.get('cc', []):          # e.g. CC11 swells ('whole painting' mode)
+        ev.append((t, 2, ctl, val))
     ev.sort(key=lambda x: (x[0], x[1]))
     total = int(end * SR)
     out = np.zeros((total, 2), np.float32)
@@ -39,11 +41,13 @@ def render_track(tr, end):
             s.noteon(ch, note, vel)
         elif kind == 0:
             s.noteoff(ch, note)
-    role = ROLES[tr['role']]
-    p = role['pan']
+        elif kind == 2:
+            s.control_change(ch, note, vel)
+    role = ROLES.get(tr['role'], {})
+    p = tr.get('pan', role.get('pan', 0.0))
     out[:, 0] *= np.sqrt((1 - p) / 2) * np.sqrt(2)
     out[:, 1] *= np.sqrt((1 + p) / 2) * np.sqrt(2)
-    return out * role['gain'] * tr.get('volume', 100) / 100
+    return out * tr.get('gain', role.get('gain', 1.0)) * tr.get('volume', 100) / 100
 
 
 def sample(instrument, notes, role='chords', volume=100):
@@ -99,12 +103,22 @@ def run(proj, score, log=print):
     return finish_mix(proj, mix)
 
 
+def fade_end(proj):
+    """'Whole painting' mode is silent from 59.5 s; the scan modes fade over the last 2.5 s."""
+    return 59.5 if proj.data.get('mode') == 'whole' else None
+
+
 def finish_mix(proj, mix):
     """Normalise, fade out, light reverb, YouTube loudness -> preview_mix.wav."""
     mix = mix / (max(np.abs(mix).max(), 1e-6) / 0.9)
-    # quiet ending: fade the last 2.5 s
-    n = int(2.5 * SR)
-    mix[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
+    fe = fade_end(proj)
+    if fe:                                       # fade 57.5-59.5 s, then silence
+        a, b = int((fe - 2.0) * SR), int(fe * SR)
+        mix[a:b] *= np.linspace(1, 0, b - a)[:, None] ** 1.5
+        mix[b:] = 0
+    else:                                        # quiet ending: fade the last 2.5 s
+        n = int(2.5 * SR)
+        mix[-n:] *= np.linspace(1, 0, n)[:, None] ** 1.5
     wavfile.write(proj.work('dry_mix.wav'), SR, mix)
     # light reverb + YouTube loudness (-14 LUFS, true peak -1.5 dB)
     out = os.path.join(proj.out, 'preview_mix.wav')

@@ -42,7 +42,8 @@ function go(n) {
   $$('#steps button').forEach(b => b.classList.toggle('on', +b.dataset.step === n));
   $$('.step').forEach(s => s.classList.add('hidden'));
   $(`#step${n}`).classList.remove('hidden');
-  if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
+  if (n === 2 && isWhole()) loadWhole();
+  else if (n === 2) { if (!S.parts.length && !S.loadingParts) loadParts(); else fit(); }
   if (n !== 2) flushSave();
   if (n === 3) flushSave().then(() => { loadStyle(); loadTempo(); loadMixer(); });
   if (n === 4) flushAll().then(checkVideo);
@@ -83,6 +84,97 @@ function setInfo(info) {
   const f = $('#detailsForm');
   for (const k of ['title', 'artist', 'year', 'museum', 'emoji']) f.elements[k].value = d[k] || '';
   showWarnings(info.warnings);
+  applyMode();
+}
+
+// ------------------------------------------------------------------ 'whole painting' mode
+const isWhole = () => !!(S.info && S.info.mode === 'whole');
+function applyMode() {
+  const w = isWhole();
+  $('#modeSel').value = w ? 'whole' : 'scan';
+  $('#step2Label').textContent = w ? 'Colour groups' : 'Mark the parts';
+  $('#next2').textContent = w ? 'Next: colour groups →' : 'Next: mark the parts →';
+  $('#wholeBox').classList.toggle('hidden', !w);
+  $('#step2 .editor').classList.toggle('hidden', w);
+  $('#tempoCard').classList.toggle('hidden', w);
+  // not used in this mode: the method line / big-text options, and Claude's honest sentence (no sentence here)
+  for (const el of [$('[data-k="footer"]').closest('label'), $('[data-k="heading"]').closest('label'),
+                    $('[data-k="footer_color"]').closest('.srow'), $('#btnDescribe3'), $('#btnDescribe')])
+    if (el) el.classList.toggle('hidden', w);
+}
+$('#modeSel').onchange = async () => {
+  try {
+    await flushSave();
+    const r = await api('/api/mode', { mode: $('#modeSel').value });
+    S.info.mode = r.mode;
+    applyMode();
+    $('#previewOut').classList.add('hidden'); $('#previewOut2').classList.add('hidden');
+    $('#mixBox').classList.add('hidden'); mixStop(); MIX.tracks = [];
+    toast(r.mode === 'whole' ? 'Whole painting: the colour groups are found for you (step 2).'
+                             : 'Scan line: mark the parts in step 2.');
+  } catch (e) { toast(e.message, true); }
+};
+const W = { data: null };
+async function loadWhole(body) {
+  $('#wKey').textContent = 'Reading the colours…';
+  try {
+    W.data = body ? await api('/api/whole', body) : await (await fetch('/api/whole')).json();
+    if (W.data.error) throw new Error(W.data.error);
+    showWhole();
+  } catch (e) { $('#wKey').textContent = '⚠ ' + e.message; }
+}
+function wholeImg(id) { $('#wImg').src = `/api/whole_map?id=${id}&v=${Date.now()}`; }
+function showWhole() {
+  const d = W.data, s = d.settings;
+  $$('#wStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === s.style));
+  $('#wGroups').value = String(s.groups);
+  $('#wSoft').value = String(s.soft);
+  $('#wKey').innerHTML = d.key ? `The colours chose <b>${esc(d.key.name)}</b> (main chord ${esc(d.key.triad.join(' '))}).`
+    : 'No coloured pixels: only light and dark.';
+  $('#wGroupsList').innerHTML = d.groups.map((g, i) => `<div class="wrow" data-i="${i}">
+      <span class="dot" style="background:${hex(g.color)}"></span>
+      <input value="${esc(g.name)}" placeholder="${esc(g.auto_name)}" maxlength="40" data-id="${g.id}">
+      <div class="wfacts"><b>→ ${esc(g.label)}</b>${g.cell ? ` <span class="muted">(${esc(g.cell)})</span>` : ''}
+        · ${g.area}% · ${esc(g.rhythm)}${g.bass ? ' · bass' : ''}<br>
+        ${g.notes.length ? `<span class="wnotes">${esc(g.notes.join(' '))}</span>
+          <span class="muted">formula: ${esc(g.formula.join(' ') || '-')}</span>` : `<span class="muted">${g.kind === 'black' ? 'black = no light, no note' : 'no note'}</span>`}
+        ${g.kind === 'white' ? ' <span class="muted">(white = every note)</span>' : ''}
+        ${g.moved.length ? `<br><span class="wmoved">moved: ${esc(g.moved.join(', '))}</span>` : ''}</div></div>`).join('');
+  $('#wHonest').innerHTML = (d.honest || []).map(x => `<li>${esc(x)}</li>`).join('');
+  $$('#wGroupsList .wrow').forEach(r => {
+    r.onmouseenter = () => wholeImg(d.groups[+r.dataset.i].id);
+    r.onmouseleave = () => wholeImg(-1);
+  });
+  $$('#wGroupsList input').forEach(el => el.onchange = () => wholeName(+el.dataset.id, el.value));
+  wholeImg(-1);
+}
+async function wholeName(id, name) {
+  try { W.data = await api('/api/whole', { name: { id, name } }); showWhole(); }
+  catch (e) { toast(e.message, true); }
+}
+$$('#wStyle button').forEach(b => b.onclick = () => loadWhole({ style: b.dataset.v }));
+$('#wGroups').onchange = () => loadWhole({ groups: $('#wGroups').value === 'auto' ? 'auto' : +$('#wGroups').value });
+$('#wSoft').onchange = () => loadWhole({ soft: +$('#wSoft').value });
+$('#wNameAll').onclick = async () => {
+  if (!W.data) return;
+  const b = $('#wNameAll');
+  b.disabled = true;
+  try {
+    for (const g of W.data.groups) {
+      if (g.name !== g.auto_name) continue;           // keep the names he typed
+      b.textContent = `✨ Naming ${g.auto_name}…`;
+      const r = await api('/api/whole_name', { id: g.id });
+      W.data = await api('/api/whole', { name: { id: g.id, name: r.name } });
+      showWhole();
+    }
+    toast('Named. Change any name you like.');
+  } catch (e) { toast(e.message, true); }
+  b.disabled = false; b.textContent = '✨ Name the groups';
+};
+function wholeVolumes() {
+  const v = {};
+  for (const t of MIX.tracks) if (t.group !== undefined && t.group !== null) v[t.group] = t.volume;
+  return v;
 }
 function showWarnings(ws) {
   $('#detailsWarn').innerHTML = (ws || []).filter(w => !w.startsWith('No parts'))
@@ -107,8 +199,8 @@ async function openProject(promise) {
     if (info.has_video) showExport({ video: 'short_4k.mp4', description: info.description });
     else $('#desc').value = info.description || '';
     showTitle(info.yt_title);
-    go(info.data.parts.length ? 2 : 1);
-    if (!info.data.parts.length) toast('Painting opened. Check the details, then go to step 2.');
+    go(info.data.parts.length || info.mode === 'whole' ? 2 : 1);
+    if (!info.data.parts.length && info.mode !== 'whole') toast('Painting opened. Check the details, then go to step 2.');
   } catch (e) { toast(e.message, true); }
 }
 
@@ -760,7 +852,10 @@ window.addEventListener('beforeunload', e => { if (S.saveTimer) { save(); e.prev
 // ------------------------------------------------------------------ jobs
 async function flushAll() {
   // style, tempo and title are saved a moment after a change: save them now, before a job reads them
-  if (typeof remixTimer !== 'undefined' && remixTimer) { clearTimeout(remixTimer); remixTimer = null; }
+  if (typeof remixTimer !== 'undefined' && remixTimer) {
+    clearTimeout(remixTimer); remixTimer = null;
+    if (isWhole()) { try { await api('/api/remix', { whole_volume: wholeVolumes() }); } catch (e) {} }
+  }
   await flushSave();
   if (typeof ST !== 'undefined' && ST.timer) { clearTimeout(ST.timer); ST.timer = null; try { await saveStyle(); } catch (e) {} }
   if (bpmTimer) { clearTimeout(bpmTimer); bpmTimer = null; await saveBpm(+$('#bpm').value); }
@@ -973,6 +1068,7 @@ function setMixVolume(i, vol) {
   $$('#mixRows .mixVal')[i].textContent = vol + '%';
   $$('#mixRows input')[i].value = vol;
   if (MIX.gains[t.file]) MIX.gains[t.file].gain.value = mixGain(t);
+  if (isWhole()) { remixSoon(); return; }          // saved with the remix, per colour group
   for (const p of partsOfTrack(t)) {             // same volume on the part cards (step 2), saved
     p.volume = vol;
     if (p.el) { $('.vol', p.el).value = vol; $('.volVal', p.el).textContent = vol + '%'; }
@@ -990,7 +1086,7 @@ function remixSoon() {
     $('#mixState').textContent = 'Saving the mix…';
     try {
       await flushSave();
-      const r = await api('/api/remix', {});
+      const r = await api('/api/remix', isWhole() ? { whole_volume: wholeVolumes() } : {});
       const a = $('#audio'), playing = !a.paused;
       a.src = `/files/${r.audio}?${Date.now()}`;
       if (playing) a.play().catch(() => {});
@@ -1122,7 +1218,8 @@ $('#musicForm').onsubmit = async e => {
   st.textContent = 'Working…';
   try {
     const r = await api('/api/final_music', new FormData(e.target), true);
-    st.textContent = '✓ Saved as ' + r.video + ' in the painting folder.';
+    st.textContent = '✓ Saved as ' + r.video + ' in the painting folder (−14 LUFS).'
+      + ((r.warnings || []).length ? '  ⚠ ' + r.warnings.join('  ⚠ ') : '');
     $('#video').src = `/files/${r.video}?${Date.now()}`;
   } catch (err) { st.textContent = '⚠ ' + err.message; }
 };

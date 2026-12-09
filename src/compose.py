@@ -212,8 +212,9 @@ def figures(cols, k):
     return out
 
 
-def write_midi(tr, path, bpm=BPM):
+def write_midi(tr, path, bpm=BPM, end=None):
     ch = tr['channel']
+    msgs_cc = []
     tps = bpm / 60 * 480                   # ticks per second
     mf = mido.MidiFile(ticks_per_beat=480)
     trk = mido.MidiTrack(); mf.tracks.append(trk)
@@ -221,6 +222,8 @@ def write_midi(tr, path, bpm=BPM):
     trk.append(mido.MetaMessage('track_name', name=tr['file'], time=0))
     if ch != 9:
         trk.append(mido.Message('program_change', channel=ch, program=tr['program'], time=0))
+    for tt, ctl, val in tr.get('cc', []):          # CC11 swells ('whole painting' mode)
+        msgs_cc.append((int(round(tt * tps)), mido.Message('control_change', channel=ch, control=ctl, value=val)))
     vol = tr.get('volume', 100)
     if vol != 100:                         # the part's volume slider (MIDI volume, 100 = normal)
         trk.append(mido.Message('control_change', channel=ch, control=7,
@@ -230,11 +233,12 @@ def write_midi(tr, path, bpm=BPM):
         on = int(round(e['t'] * tps)); off = int(round((e['t'] + e['dur']) * tps))
         msgs.append((on, 1, mido.Message('note_on', channel=ch, note=e['note'], velocity=e['vel'])))
         msgs.append((off, 0, mido.Message('note_off', channel=ch, note=e['note'], velocity=0)))
+    msgs += [(tick, -1, m) for tick, m in msgs_cc]
     msgs.sort(key=lambda m: (m[0], m[1]))
     now = 0
     for tick, _, m in msgs:
         m.time = tick - now; now = tick; trk.append(m)
-    trk.append(mido.MetaMessage('end_of_track', time=max(0, int(END * tps) - now)))
+    trk.append(mido.MetaMessage('end_of_track', time=max(0, int((end or END) * tps) - now)))
     mf.save(path)
 
 

@@ -23,6 +23,8 @@ PROJECTS = os.environ.get('ZAMELODY_PROJECTS') or os.path.join(APP_DIR, 'Zamelod
 # A General MIDI SoundFont (.sf2) for the preview mix. TimGM6mb is bundled; you can put a better
 # one (e.g. GeneralUser GS) at assets/soundfont.sf2.
 SOUNDFONT = os.path.join(ASSETS, 'soundfont.sf2')
+# 'Whole painting' mode uses the more realistic GeneralUser GS (S. Christian Collins, free licence).
+SOUNDFONT_GS = os.path.join(ASSETS, 'GeneralUser-GS.sf2')
 
 # Fonts (free from Google Fonts): Anton for the title, Inter for the rest.
 FONT_TITLE = os.path.join(ASSETS, 'fonts', 'Anton-Regular.ttf')

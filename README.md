@@ -16,7 +16,12 @@ ffmpeg (for audio and video) is installed with the app. If it is ever missing, t
 ## Use it
 1. **Painting**: choose the image, type title, artist, year, museum. (Or open the example, *The Scream*.)
    Use an image at least 1500 px wide; for small images, enlarge them first with Upscayl.
-2. **Mark the parts**: *+ Add part*, give it a name (Sky, Water, Face...), a role and an instrument,
+   **How the painting plays**: *Scan line* (you mark the parts, a line plays them) or *Whole painting*
+   (the colour groups are found for you and all play at once; no line). In *Whole painting*, step 2 is
+   **Colour groups**: choose 🎻 Ensemble or 🎹 Piano, how many groups, and "soft" for faded paintings (Monet,
+   Turner); name the groups (or ✨ let Claude). Instruments, rhythm and the harmony filter come from the
+   colours; every moved note is listed.
+2. **Mark the parts** (scan line mode): *+ Add part*, give it a name (Sky, Water, Face...), a role and an instrument,
    then brush over it on the painting. On the right you see its colour and the notes the formula gives.
    - **✨ What is this?** (or **✨ Name all**): Claude looks at what you marked and names it. Needs an
      Anthropic API key (console.anthropic.com → API Keys), asked once; a few cents per painting.

@@ -415,10 +415,18 @@ class Renderer:
         return np.clip(f, 0, 255).astype(np.uint8)
 
 
+def make_renderer(proj, score):
+    """The renderer for the painting's mode, and its 6 preview times."""
+    if score.get('mode') == 'whole':
+        import render_whole
+        return render_whole.WholeRenderer(proj, score), render_whole.TEST_TIMES
+    return Renderer(proj, score), TEST_TIMES
+
+
 def test_frames(proj, score, log=print):
-    r = Renderer(proj, score)
+    r, times = make_renderer(proj, score)
     out = []
-    for t in TEST_TIMES:
+    for t in times:
         p = proj.work(f'test_{int(t * 10)}.png')
         Image.fromarray(r.frame(t)).resize((540, 960), Image.LANCZOS).save(p)
         out.append(p)
@@ -428,7 +436,7 @@ def test_frames(proj, score, log=print):
 
 def full_video(proj, score, audio, out, progress=None, cancel=None):
     """Render the 4K Short. progress(i, n) is called as frames are written; cancel is an Event."""
-    r = Renderer(proj, score)
+    r, _ = make_renderer(proj, score)
     END = score['END']
     tmp = out + '.part.mp4'
     cmd = [config.FFMPEG, '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
