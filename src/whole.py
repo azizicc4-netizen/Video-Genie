@@ -54,7 +54,7 @@ def settings(proj):
     return dict(style='piano' if w.get('style') == 'piano' else 'ensemble',
                 groups=w.get('groups') if w.get('groups') in (3, 4, 5, 6) else 'auto',
                 soft=w.get('soft') if w.get('soft') in (0, 1, 2) else 0,
-                names=w.get('names') or {}, volume=w.get('volume') or {})
+                names=w.get('names') or {}, volume=w.get('volume') or {}, instr=w.get('instr') or {})
 
 
 def is_whole(proj):
@@ -173,7 +173,7 @@ def analyse(proj):
             g['auto_name'] += f" {seen[g['auto_name']]}"
     for g in groups:
         g['name'] = (st['names'].get(str(g['id'])) or g['auto_name']).strip()[:40]
-    _instruments(groups, st['style'])
+    _instruments(groups, st['style'], st['instr'])
     _rhythm(groups)
     key = _harmony(groups)
     _octaves(groups)
@@ -181,7 +181,7 @@ def analyse(proj):
                 soft=st['soft'], shape=(H, W))
 
 
-def _instruments(groups, style):
+def _instruments(groups, style, own=None):
     taken = Counter()
     for g in sorted([g for g in groups if g['kind'] == 'colour'], key=lambda g: -g['area']):
         warm = g['hue'] < 65 or g['hue'] > 300
@@ -199,8 +199,31 @@ def _instruments(groups, style):
             g['velocity'] = 40
         elif g['kind'] == 'black':
             g['velocity'] = 45
+        g['formula_instrument'] = g['instrument']
         if style == 'piano':
             g['instrument'] = 'piano'
+        elif (own or {}).get(str(g['id'])) and g['kind'] != 'black':      # his own choice
+            ins = own[str(g['id'])]
+            if program_of(ins) is not None:
+                g['instrument'] = ins
+        elif g['kind'] == 'black' and (own or {}).get(str(g['id'])) in drum_names():
+            g['instrument'] = own[str(g['id'])]
+
+
+def program_of(ins):
+    from instruments import PROGRAM
+    return GM.get(ins, PROGRAM.get(ins))
+
+
+def drum_names():
+    from instruments import DRUMS
+    return [n for n, k in DRUMS if k]
+
+
+def drum_key(g):
+    from instruments import DRUM_KEYS
+    k = DRUM_KEYS.get(g['instrument'])
+    return k[0] if k else DRUM_KEY
 
 
 def _rhythm(groups):
@@ -306,7 +329,7 @@ def label(g, style):
     if g['kind'] == 'white':
         return 'every note'
     if g['kind'] == 'black':
-        return 'silence' if style == 'piano' else 'soft drum'
+        return 'silence' if style == 'piano' else ('soft drum' if g['instrument'] == 'drum' else g['instrument'])
     return piano_label(g) if style == 'piano' else g['instrument']
 
 
@@ -346,7 +369,7 @@ def compose(proj):
     for num, g in enumerate(sounding, 1):
         drums = g['kind'] == 'black'
         ins = g['instrument']
-        prog = 0 if style == 'piano' else GM.get(ins, 0)
+        prog = 0 if style == 'piano' else (program_of(ins) or 0)
         step = g['step']
         ev = []
         t = T0
@@ -360,7 +383,7 @@ def compose(proj):
                                    vel=int(np.clip(round(vel + rng.uniform(-4, 4)), 1, 127)), x=None, p=g['id']))
             else:
                 if drums:
-                    nt = DRUM_KEY
+                    nt = drum_key(g)
                 elif g['held']:
                     nt = g['notes'][j % min(2, len(g['notes']))]
                 else:

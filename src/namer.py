@@ -210,6 +210,31 @@ def describe(proj, rows, facts):
     return dict(emoji=str(d.get('emoji') or '').strip()[:8], parts=parts, sentence=sentence, title=title)
 
 
+DESCRIBE_WHOLE = """This painting becomes a 60-second YouTube Short for the channel Zamelody: every colour has a
+frequency, and the whole painting plays at once. Painting: {title}{by}{year}.
+Its colour groups and what they play:
+{groups}
+
+Suggest the YouTube title. Style: short and professional, no emoji walls, no filler, no clickbait.
+Default form: "{default}". You may keep that form or write a better one in the same spirit.
+Rules: at most 70 characters in all; it names the painting (and the artist if known); exactly one emoji that fits
+the painting (not 🎧, not 🎨 unless nothing else fits); it ends with " #Shorts"; nothing untrue.
+Reply with JSON only, no other text:
+{{"title": "<the title>", "emoji": "<the one emoji you used>"}}"""
+
+
+def describe_whole(proj, groups, default):
+    """'Whole painting' mode: Claude suggests the title (and its one emoji). The description is the owner's template."""
+    by = f' by {proj.artist}' if proj.artist else ''
+    year = f' ({proj.year})' if proj.year else ''
+    text = DESCRIBE_WHOLE.format(title=proj.title, by=by, year=year, groups=groups, default=default)
+    d = _json(_ask([_image(proj.img, 1000), {'type': 'text', 'text': text}], effort='low'))
+    title = ' '.join(str(d.get('title') or '').split())[:100]
+    if title and not title.endswith('#Shorts'):
+        title = (title + ' #Shorts')[:100]
+    return dict(title=title, emoji=str(d.get('emoji') or '').strip()[:8])
+
+
 TEMPO = """This painting will become music for a 60-second YouTube Short. The notes come only from the
 painting's colours and are never changed; you only suggest the TEMPO (how fast the beat is).
 The usual Zamelody tempo is 60 BPM (calm, 1 beat = 1 second). A scan line crosses the painting in 52 seconds

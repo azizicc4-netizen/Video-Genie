@@ -227,3 +227,6 @@ textarea { font-size: 13px; }
 #wHonest { margin: 10px 0 0 18px; }
 @media (max-width: 820px) { .wgrid { grid-template-columns: 1fr; } .wrow { grid-template-columns: 22px 1fr; }
   .wrow .wfacts { grid-column: 2; } }
+.wctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.wctl select { max-width: 200px; }
+.wctl input[type=range] { width: 130px; }

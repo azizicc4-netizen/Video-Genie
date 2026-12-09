@@ -513,6 +513,28 @@ def describe():
         snap = Project(p.path, copy.deepcopy(p.data))
     snap._img, snap.full_size, snap.H, snap.W = p.img, p.full_size, p.H, p.W
     snap._cache = {k: v for k, v in p._cache.items() if not isinstance(k, tuple)}
+    if snap.data.get('mode') == 'whole':          # 'whole painting': Claude suggests the title + emoji only
+        import whole
+        try:
+            sc = whole.compose(snap)
+            groups = '\n'.join(f"- {g['name']} ({whole.label(g, sc['style'])}): "
+                               + (' '.join(name(x) for x in g['notes']) or 'no note') for g in sc['groups'])
+            saved = snap.data.pop('yt_title', None)
+            default = whole.yt_title(snap)
+            if saved:
+                snap.data['yt_title'] = saved
+            cl = namer.describe_whole(snap, groups, default)
+        except Exception as e:
+            traceback.print_exc()
+            return err(namer.friendly_error(e), 401 if isinstance(e, PermissionError) else 400)
+        with LOCK:
+            if cl.get('title'):
+                p.data['yt_title'] = snap.data['yt_title'] = cl['title']
+            if cl.get('emoji') and not p.data.get('emoji'):
+                p.data['emoji'] = snap.data['emoji'] = cl['emoji']
+            p.save()
+        desc, _ = whole.write_report(snap, sc, pipeline.warnings_for(snap))
+        return jsonify(description=desc, report=read(snap, 'report.txt'), yt_title=whole.yt_title(snap))
     if not snap.tracks():
         return err('Mark at least one part first (step 2).')
     try:
@@ -584,12 +606,16 @@ def whole_view(p):
             id=g['id'], name=g['name'], auto_name=g['auto_name'], kind=g['kind'],
             color=list(whole.dot_colour(g)), area=round(g['area'] * 100, 1),
             label=whole.label(g, sc['style']), instrument=g['instrument'],
+            formula_instrument=g.get('formula_instrument'), own=str(g['id']) in st['instr'],
+            midi=g['notes'],
             cell=' · '.join(g['cell']) if g.get('cell') else '',
             notes=[name(x) for x in g['notes']], formula=[name(x) for x in g['formula']],
             moved=[f'{a} → {b}' for a, b in g.get('moved', [])],
             rhythm=(steps.get(g['step'], '') if t else 'no sound') if g['kind'] != 'white' else 'rolled, every 4 s',
-            bass=bool(g.get('bass')), volume=t['volume'] if t else None))
+            bass=bool(g.get('bass')), volume=st['volume'].get(str(g['id']), 100) if t else None))
+    choices = sorted({n for n, k in INSTRUMENTS if k is not None} | set(whole.GM))
     return dict(settings=dict(style=st['style'], groups=st['groups'], soft=st['soft']),
+                instruments=choices, drums=whole.drum_names(),
                 key=sc['key'], groups=groups, honest=whole.honest_lines(sc))
 
 
@@ -607,10 +633,22 @@ def whole_route():
                 w['groups'] = b['groups'] if b['groups'] in (3, 4, 5, 6) else 'auto'
                 w.pop('names', None)                 # other groups: the old names no longer fit
                 w.pop('volume', None)
+                w.pop('instr', None)
             if 'soft' in b:
                 w['soft'] = b['soft'] if b['soft'] in (0, 1, 2) else 0
                 w.pop('names', None)
                 w.pop('volume', None)
+                w.pop('instr', None)
+            if 'instr' in b:                         # {"id": 2, "instrument": "flute"} ('' = the formula's)
+                ins = w.setdefault('instr', {})
+                v = str(b['instr'].get('instrument') or '')
+                if v:
+                    ins[str(int(b['instr']['id']))] = v
+                else:
+                    ins.pop(str(int(b['instr']['id'])), None)
+            if 'volume' in b:                        # {"id": 2, "volume": 80}
+                vol = w.setdefault('volume', {})
+                vol[str(int(b['volume']['id']))] = int(min(max(int(b['volume']['volume']), 0), 150))
             if 'name' in b:                          # {"id": 2, "name": "Poppies"}
                 names = w.setdefault('names', {})
                 nm = ' '.join(str(b['name'].get('name') or '').split())[:40]
@@ -624,6 +662,36 @@ def whole_route():
     except Exception as e:
         traceback.print_exc()
         return err(f'Could not read the colours: {e}')
+
+
+@app.route('/api/whole_sound', methods=['POST'])
+def whole_sound():
+    """A few seconds of one colour group: its instrument (or drum) on its own notes, at its volume."""
+    import render_audio
+    import whole
+    p = proj()
+    sc = whole.compose(p)
+    gid = int(request.json.get('id'))
+    g = next((x for x in sc['groups'] if x['id'] == gid), None)
+    t = next((x for x in sc['tracks'] if x['group'] == gid), None)
+    if g is None or t is None:
+        return err('This group is silent (black = no light).')
+    vol = int(min(max(int(request.json.get('volume', t['volume'])), 0), 150))
+    sf = config.SOUNDFONT_GS if os.path.exists(config.SOUNDFONT_GS) else None
+    key = ('whole', t['program'], t['channel'], tuple(g['notes']), g['kind'], vol, g['instrument'])
+    if key not in SOUNDS:
+        try:
+            if len(SOUNDS) > 60:
+                SOUNDS.clear()
+            if g['kind'] == 'black':
+                SOUNDS[key] = render_audio.sample('drum', [], 'whole', vol, sf=sf, drum=whole.drum_key(g))
+            else:
+                SOUNDS[key] = render_audio.sample(g['instrument'], g['notes'], 'whole', vol, sf=sf,
+                                                  program=t['program'], rolled=g['kind'] == 'white')
+        except Exception as e:
+            traceback.print_exc()
+            return err(f'Could not play the sound: {e}')
+    return send_file(io.BytesIO(SOUNDS[key]), mimetype='audio/wav', max_age=0)
 
 
 @app.route('/api/whole_map')

@@ -99,8 +99,14 @@ function applyMode() {
   $('#tempoCard').classList.toggle('hidden', w);
   // not used in this mode: the method line / big-text options, and Claude's honest sentence (no sentence here)
   for (const el of [$('[data-k="footer"]').closest('label'), $('[data-k="heading"]').closest('label'),
-                    $('[data-k="footer_color"]').closest('.srow'), $('#btnDescribe3'), $('#btnDescribe')])
+                    $('[data-k="footer_color"]').closest('.srow')])
     if (el) el.classList.toggle('hidden', w);
+  for (const id of ['#btnDescribe3', '#btnDescribe']) {
+    const b = $(id);
+    if (!b) continue;
+    b.dataset.tip = b.dataset.tip || b.title;
+    b.title = w ? 'Claude suggests a short title with one emoji (#Shorts). The description keeps your template.' : b.dataset.tip;
+  }
 }
 $('#modeSel').onchange = async () => {
   try {
@@ -134,7 +140,8 @@ function showWhole() {
   $('#wGroupsList').innerHTML = d.groups.map((g, i) => `<div class="wrow" data-i="${i}">
       <span class="dot" style="background:${hex(g.color)}"></span>
       <input value="${esc(g.name)}" placeholder="${esc(g.auto_name)}" maxlength="40" data-id="${g.id}">
-      <div class="wfacts"><b>→ ${esc(g.label)}</b>${g.cell ? ` <span class="muted">(${esc(g.cell)})</span>` : ''}
+      <div class="wfacts"><div class="wctl">${wholeControls(g, s, d)}</div>
+        <b>→ ${esc(g.label)}</b>${g.own ? ' <span class="muted">(your choice)</span>' : g.cell ? ` <span class="muted">(${esc(g.cell)})</span>` : ''}
         · ${g.area}% · ${esc(g.rhythm)}${g.bass ? ' · bass' : ''}<br>
         ${g.notes.length ? `<span class="wnotes">${esc(g.notes.join(' '))}</span>
           <span class="muted">formula: ${esc(g.formula.join(' ') || '-')}</span>` : `<span class="muted">${g.kind === 'black' ? 'black = no light, no note' : 'no note'}</span>`}
@@ -145,8 +152,54 @@ function showWhole() {
     r.onmouseenter = () => wholeImg(d.groups[+r.dataset.i].id);
     r.onmouseleave = () => wholeImg(-1);
   });
-  $$('#wGroupsList input').forEach(el => el.onchange = () => wholeName(+el.dataset.id, el.value));
+  $$('#wGroupsList input[data-id]').forEach(el => el.onchange = () => wholeName(+el.dataset.id, el.value));
+  $$('#wGroupsList select[data-ins]').forEach(el => el.onchange = async () => {
+    try { W.data = await api('/api/whole', { instr: { id: +el.dataset.ins, instrument: el.value } }); showWhole(); }
+    catch (e) { toast(e.message, true); }
+  });
+  $$('#wGroupsList input[data-vol]').forEach(el => {
+    el.oninput = () => { el.nextElementSibling.textContent = el.value + '%'; };
+    el.onchange = async () => {
+      try { await api('/api/whole', { volume: { id: +el.dataset.vol, volume: +el.value } });
+        const g = W.data.groups.find(x => x.id === +el.dataset.vol); if (g) g.volume = +el.value;
+        const t = MIX.tracks.find(x => x.group === +el.dataset.vol);      // same volume in the mixer
+        if (t) { t.volume = +el.value; const i = MIX.tracks.indexOf(t);
+          $$('#mixRows .mixVal')[i].textContent = t.volume + '%'; $$('#mixRows input')[i].value = t.volume; }
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+  $$('#wGroupsList button[data-hear]').forEach(el => el.onclick = () => wholeHear(+el.dataset.hear, el));
   wholeImg(-1);
+}
+function wholeControls(g, s, d) {
+  if (g.volume === null || g.volume === undefined) return '';                 // silent (black on the piano)
+  let sel = '';
+  if (s.style !== 'piano') {
+    const list = g.kind === 'black' ? d.drums : d.instruments;
+    const first = g.kind === 'black' ? 'soft drum (formula)' : `${g.formula_instrument} (formula)`;
+    sel = `<select data-ins="${g.id}" class="plain" title="The formula's choice, or your own">
+      <option value="">${esc(first)}</option>
+      ${list.map(n => `<option ${g.own && n === g.instrument ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  }
+  return `<button data-hear="${g.id}" title="Hear this group">▶</button> ${sel}
+    <input type="range" min="0" max="150" step="5" value="${g.volume}" data-vol="${g.id}" title="Volume">
+    <span class="muted">${g.volume}%</span>`;
+}
+let W_SAMPLE = null;
+async function wholeHear(id, btn) {
+  if (W_SAMPLE) { W_SAMPLE.a.pause(); W_SAMPLE.b.textContent = '▶'; const same = W_SAMPLE.b === btn; W_SAMPLE = null; if (same) return; }
+  btn.textContent = '…';
+  try {
+    const g = W.data.groups.find(x => x.id === id);
+    const res = await fetch('/api/whole_sound', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, volume: g ? g.volume : 100 }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not play the sound.');
+    const a = new Audio(URL.createObjectURL(await res.blob()));
+    W_SAMPLE = { a, b: btn };
+    btn.textContent = '■';
+    a.onended = () => { btn.textContent = '▶'; if (W_SAMPLE && W_SAMPLE.a === a) W_SAMPLE = null; };
+    await a.play();
+  } catch (e) { btn.textContent = '▶'; toast(e.message, true); }
 }
 async function wholeName(id, name) {
   try { W.data = await api('/api/whole', { name: { id, name } }); showWhole(); }

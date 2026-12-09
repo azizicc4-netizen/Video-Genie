@@ -248,3 +248,8 @@ The owner's second brief. Chosen per painting in step 1 ("How the painting plays
 - Exports also `midi.zip` and `audio.zip`; title "[Artist]'s [Painting], Turned Into Music [emoji] #Shorts" and the
   short description. "Import my music" (both modes): checks it starts with the music (2 s here, 4 s in scan mode) and
   is 60 s, then two-pass loudnorm to −14 LUFS / TP −1.5 dB, video stream copied.
+- Like part 1 (owner, Dec 2026): per colour group in step 2 a **▶** sample (`/api/whole_sound`, GeneralUser GS, white =
+  a rolled chord), a **volume** slider (shared with the mixer, `whole.volume`) and an optional **own instrument**
+  (`whole.instr`; default = the formula's table; black: a drum sound from `instruments.DRUMS`). "✨ Title + description
+  with Claude" suggests the title only here (≤ 70 chars, one emoji, ends with #Shorts); the description stays his template.
+  The look of the video (background, fonts, colours) works as in part 1; the method line options do not apply.

@@ -50,12 +50,19 @@ def render_track(tr, end):
     return out * tr.get('gain', role.get('gain', 1.0)) * tr.get('volume', 100) / 100
 
 
-def sample(instrument, notes, role='chords', volume=100):
+def sample(instrument, notes, role='chords', volume=100, sf=None, program=None, drum=None, rolled=False):
     """A few seconds of one instrument, to hear it: the part's notes one by one, then together."""
     from instruments import PROGRAM, drum_keys
-    program = PROGRAM.get(instrument)
-    drums = program is None or ROLES[role]['rhythm']
-    if drums:
+    program = PROGRAM.get(instrument) if program is None else program
+    drums = drum is not None or program is None or ROLES.get(role, {}).get('rhythm', False)
+    if drum is not None:                         # one drum key, a few soft hits
+        ev = [(0.1 + i, 0.4, drum, 70) for i in range(3)]
+        end = 3.4
+    elif rolled:                                 # white = every note: a gentle rolled chord, twice
+        notes = [int(n) for n in notes if 0 < int(n) < 128][:12] or [72, 76, 79]
+        ev = [(0.1 + r * 2.0 + 0.07 * i, 1.9, n, 60) for r in range(2) for i, n in enumerate(notes)]
+        end = 4.6
+    elif drums:
         a, b = drum_keys(instrument, role)
         if role == 'hits':
             ev = [(0.1, 0.6, a, 100), (0.6, 0.6, b, 80), (1.6, 0.6, a, 100), (2.1, 0.6, b, 80)]
@@ -68,7 +75,7 @@ def sample(instrument, notes, role='chords', volume=100):
         t = 0.1 + 0.55 * len(notes) + 0.15
         ev += [(t, 1.8, n, 85) for n in notes]
         end = t + 2.6
-    tr = dict(channel=9 if drums else 0, program=program or 0, role=role, volume=100,
+    tr = dict(channel=9 if drums else 0, program=program or 0, role=role, volume=100, sf=sf,
               events=[dict(t=a, dur=d, note=n, vel=v) for a, d, n, v in ev])
     a = render_track(tr, end)
     a = a / max(np.abs(a).max(), 1e-6) * 0.6 * volume / 100     # same loudness, then the slider
