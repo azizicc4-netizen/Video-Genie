@@ -253,3 +253,5 @@ The owner's second brief. Chosen per painting in step 1 ("How the painting plays
   (`whole.instr`; default = the formula's table; black: a drum sound from `instruments.DRUMS`). "✨ Title + description
   with Claude" suggests the title only here (≤ 70 chars, one emoji, ends with #Shorts); the description stays his template.
   The look of the video (background, fonts, colours) works as in part 1; the method line options do not apply.
+- On a phone (and on click on a computer), tapping a colour group row shows only its pixels on the small painting
+  (tap again = whole painting); on a phone the small painting stays pinned at the top while scrolling.

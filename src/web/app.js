@@ -148,9 +148,18 @@ function showWhole() {
         ${g.kind === 'white' ? ' <span class="muted">(white = every note)</span>' : ''}
         ${g.moved.length ? `<br><span class="wmoved">moved: ${esc(g.moved.join(', '))}</span>` : ''}</div></div>`).join('');
   $('#wHonest').innerHTML = (d.honest || []).map(x => `<li>${esc(x)}</li>`).join('');
+  W.pinned = null;
   $$('#wGroupsList .wrow').forEach(r => {
-    r.onmouseenter = () => wholeImg(d.groups[+r.dataset.i].id);
-    r.onmouseleave = () => wholeImg(-1);
+    const id = d.groups[+r.dataset.i].id;
+    // mouse: hover shows the group; phone (or click): tap a row to show it, tap again for the whole painting
+    r.onmouseenter = () => { if (W.pinned === null) wholeImg(id); };
+    r.onmouseleave = () => { if (W.pinned === null) wholeImg(-1); };
+    r.onclick = e => {
+      if (e.target.closest('input, select, button')) return;
+      W.pinned = W.pinned === id ? null : id;
+      $$('#wGroupsList .wrow').forEach(x => x.classList.toggle('pinned', W.pinned !== null && x === r));
+      wholeImg(W.pinned === null ? -1 : id);
+    };
   });
   $$('#wGroupsList input[data-id]').forEach(el => el.onchange = () => wholeName(+el.dataset.id, el.value));
   $$('#wGroupsList select[data-ins]').forEach(el => el.onchange = async () => {
