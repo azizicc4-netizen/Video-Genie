@@ -371,9 +371,14 @@ class IntroRenderer:
     def frame(self, t):
         if t >= T_MUSIC:
             return self.r.frame(t)
+        # hand over without the two texts on top of each other:
+        # the opening fades out (7.25-7.6 s), then the title and legend fade in (7.6-8 s)
+        plain = np.clip(self.base, 0, 255)
+        if t >= T_MUSIC - 0.4:
+            a = _ease((t - (T_MUSIC - 0.4)) / 0.4)
+            return (plain * (1 - a) + self.r.frame(t).astype(np.float32) * a).astype(np.uint8)
         f = self.intro_frame(t)
-        if t > T_MUSIC - 0.5:                            # hand over to the music
-            a = _ease((t - (T_MUSIC - 0.5)) / 0.5)
-            g = self.r.frame(t).astype(np.float32)
-            f = (f.astype(np.float32) * (1 - a) + g * a).astype(np.uint8)
+        if t > T_MUSIC - 0.75:
+            a = _ease((t - (T_MUSIC - 0.75)) / 0.35)
+            f = (f.astype(np.float32) * (1 - a) + plain * a).astype(np.uint8)
         return f
