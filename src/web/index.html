@@ -86,7 +86,7 @@
             <option value="scan">Scan line: you mark the parts, a line plays them in turn</option>
             <option value="whole">Whole painting: colour groups, all at once (no line)</option>
           </select></label>
-        <label class="inline" title="The first 8 seconds explain the idea: 'This painting plays itself', the rainbow on the piano keys, then two colours of this painting with their notes. The music starts at 8 s."><input type="checkbox" id="introChk"> Start with the explanation (8 s: rainbow on the piano + two colours and their notes)</label>
+        <label class="inline" title="The first 8 seconds explain the idea (the rainbow on the piano keys, then two colours of this painting with their notes); the music starts at 8 s. Also: a label on the scan line (colour → note), every colour in its own octave in whole-painting mode, a title and first description line that state the idea, and an end line inviting a second watch."><input type="checkbox" id="introChk"> Start with the explanation (8 s: rainbow on the piano + two colours and their notes)</label>
         <div id="detailsWarn"></div>
         <div class="row">
           <button type="button" id="btnIdentify" title="Claude recognises the painting and fills in the details">✨ Recognise this painting</button>
@@ -293,7 +293,7 @@
         <video id="video" controls preload="metadata"></video>
         <div class="grow">
           <h3>YouTube title</h3>
-          <div class="row titleRow"><input id="ytTitle" maxlength="100" placeholder="What does … sound like? 🎧">
+          <div class="row titleRow"><input id="ytTitle" maxlength="100" placeholder="Empty = the default title">
             <button id="copyTitle">Copy title</button></div>
           <p class="hint"><span id="ytLen">0</span>/100 characters (short titles work best on Shorts). Type your own,
             or let Claude suggest one with ✨ below. Empty = the usual title.</p>

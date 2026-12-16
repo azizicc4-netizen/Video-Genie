@@ -176,7 +176,7 @@ def analyse(proj):
     _instruments(groups, st['style'], st['instr'])
     _rhythm(groups)
     key = _harmony(groups)
-    _octaves(groups)
+    _octaves(groups, formula=bool(proj.data.get('intro')))
     return dict(groups=groups, key=key, centres=[float(x) for x in c], style=st['style'],
                 soft=st['soft'], shape=(H, W))
 
@@ -295,11 +295,25 @@ def _harmony(groups):
     return dict(root=key, name=NAMES[key] + ' major', triad=[NAMES[x] for x in triad])
 
 
-def _octaves(groups):
-    """Darkest colour lowest (octave 2), brightest highest (octave 5)."""
+def _octaves(groups, formula=False):
+    """Darkest colour lowest (octave 2), brightest highest (octave 5).
+    With the opening that explains the idea (formula=True): each note stays in its formula note's own octave
+    (the nearest one to it after the harmony filter's small move), so warm colours really sound low and
+    blues high, as the opening says. Never below C2."""
     cols = sorted([g for g in groups if g['kind'] == 'colour' and g.get('pcs')], key=lambda g: g['V'])
     n = len(cols)
     for r, g in enumerate(cols):
+        if formula and g.get('formula'):
+            notes = []
+            for i, pc in enumerate(g['pcs']):
+                tgt = g['formula'][i] if i < len(g['formula']) else g['formula'][0]
+                nt = pc + 12 * round((tgt - pc) / 12)
+                while nt < 36:
+                    nt += 12
+                notes.append(nt)
+            g['notes'] = notes
+            g['octave'] = notes[0] // 12 - 1
+            continue
         g['octave'] = int(round(2 + 3 * r / (n - 1))) if n > 1 else 4
         g['notes'] = [12 * (g['octave'] + 1) + pc for pc in g['pcs']]
     allpcs = []
@@ -496,6 +510,9 @@ def yt_title(proj):
     if own:
         return own[:100]
     emoji = proj.data.get('emoji') or '🎨'
+    if proj.data.get('intro'):
+        import intro
+        return intro.title(proj, ' #Shorts')
     a = proj.artist
     t = f"{a + chr(39) + 's ' if a else ''}{proj.title}, Turned Into Music {emoji} #Shorts"
     return t[:100]
@@ -535,7 +552,10 @@ def write_report(proj, score, warnings=()):
     credit = ', '.join(x for x in [artist, f"{title} ({year})" if year else title] if x)
     tags = ' '.join(t for t in [_hashtag(artist) if artist else '', '#ArtToMusic', '#Sonification', '#Zamelody',
                                 '#Shorts'] if len(t) > 1)
-    desc = ("Every colour has a frequency. Here, the whole painting plays at once.\n\n"
+    import intro
+    head = (intro.KEY_LINE + ' Here, the whole painting plays at once.' if proj.data.get('intro')
+            else 'Every colour has a frequency. Here, the whole painting plays at once.')
+    desc = (head + "\n\n"
             f"{credit}{', ' + museum if museum else ''}.\n"
             "Music by Zamelody, composed from the painting's own colours.\n\n"
             f"{tags}\n")
@@ -578,8 +598,9 @@ def write_report(proj, score, warnings=()):
              if score.get('intro') else 'Timeline: silence 0-2 s, music 2-58 s, silent by 59.5 s, 60 s in all.')]
     if score.get('intro'):
         from report import intro_lines
-        rep += intro_lines(score) + ['- After 8 s the harmony filter and the brightness octave may play these colours '
-                                     'differently (see the table above); the opening shows the formula\'s own note.']
+        rep += intro_lines(score) + ['- With the opening, every colour keeps its formula octave in the music (warm low, '
+                                     'blue high, as the opening says); only the harmony filter\'s small moves remain '
+                                     '(listed above).']
     with open(os.path.join(proj.out, 'report.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(rep) + '\n')
     return desc, honest_lines(score)

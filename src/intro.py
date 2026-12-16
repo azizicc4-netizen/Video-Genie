@@ -28,6 +28,21 @@ BLACK_PC = {1, 4, 6, 9, 11}          # piano keys counted from A: these are the 
 GLISS = [(1.62 + i * 0.08, 21 + 3 * i) for i in range(30)]   # A0 ... C8, every third key
 
 
+KEY_LINE = ("Light is a wave. We lay the rainbow across the 88 piano keys (red = lowest, violet = highest), "
+            "so every colour in this painting plays its own note.")
+
+
+def title(proj, end=''):
+    """The default YouTube title with the opening: it states the idea instead of asking a question."""
+    emoji = proj.data.get('emoji') or '🎨'
+    for t in ([f"Every colour in {proj.title} is a piano key {emoji}🎹{end}",
+               f"{proj.title}: every colour is a piano key {emoji}🎹{end}",
+               f"{proj.title}, every colour a piano key {emoji}🎹{end}"] if proj.title else []):
+        if len(t) <= 70:
+            return t
+    return f"Every colour in this painting is a piano key {emoji}🎹{end}"
+
+
 def enabled(proj):
     return bool(proj.data.get('intro'))
 
@@ -186,6 +201,8 @@ class IntroRenderer:
         self.L_PIANO_T = self._piano_title()
         self.L_DEMO_T = self._demo_title()
         self.L_RANGE = self._range_labels()
+        self._label_setup()
+        self._end_setup()
 
     # ----- static pieces
     def _keys(self):
@@ -293,6 +310,108 @@ class IntroRenderer:
                 d.text((x, y + j * 66), txt, font=self.f_lab, fill=fill)
         return im
 
+    # ----- after the opening: a label on the scan line, and the end line
+    def _label_setup(self):
+        """Scan line only (not the radar, not 'whole painting'): the colour under the line and the note it plays."""
+        r = self.r
+        self.lab_on = hasattr(r, 'pinfo') and getattr(r, 'radar', True) is False
+        if not self.lab_on:
+            return
+        proj = r.proj
+        self.A_H, self.A_W = proj.shape
+        self.A_NOTE, self.A_IMG = proj.NOTE, proj.img
+        self.A_MASK = {i: proj.mask(i) for i in r.pinfo}
+        self.pitched = [tr for tr in r.tracks if not tr['rhythm']]
+        self._lab_cache = {}
+        self.f_chip = ImageFont.truetype(config.FONT_SEMIBOLD, 60)
+
+    def _label_at(self, k):
+        """The label of half-second window k after the scan starts: (row 0..1, rgb, text) or None."""
+        if k in self._lab_cache:
+            return self._lab_cache[k]
+        r = self.r
+        tk = r.T0 + (k + 0.5) * 0.5
+        out = None
+        best = None
+        for tr in self.pitched:
+            on = [e for e in tr['events'] if e['t'] <= tk < e['t'] + e['dur']]
+            if on:
+                v = max(e['vel'] for e in on)
+                if best is None or v > best[0]:
+                    best = (v, on)
+        if best and r.T0 <= tk <= r.T1:
+            on = best[1]
+            e = max(on, key=lambda e: e['vel'])
+            W = self.A_W
+            x = int((tk - r.T0) / (r.T1 - r.T0) * W)
+            x0, x1 = max(0, x - W // 80), min(W, x + W // 80 + 1)
+            m = self.A_MASK.get(e['p'])
+            if m is not None and x1 > x0:
+                m = m[:, x0:x1] & (self.A_NOTE[:, x0:x1] % 12 == e['note'] % 12)
+                if m.sum() >= 20:
+                    ys = np.nonzero(m)[0]
+                    rgb = self.A_IMG[:, x0:x1][m].reshape(-1, 3).mean(0)
+                    wl = float(colornote.dominant_wavelength(rgb))
+                    out = (float(np.median(ys)) / self.A_H, tuple(int(c) for c in rgb),
+                           f"{round(wl)} nm  →  {colornote.name(e['note'])}")
+        self._lab_cache[k] = out
+        return out
+
+    def _line_label(self, f, t):
+        r = self.r
+        if not self.lab_on or not (r.T0 + 0.3 <= t <= r.T1 - 0.3):
+            return f
+        k = int((t - r.T0) / 0.5)
+        cur = self._label_at(k)
+        if not cur:
+            return f
+        nxt = self._label_at(k + 1)
+        u = (t - r.T0) / 0.5 - k                          # glide toward the next window's height
+        y = cur[0] if not nxt else cur[0] + (nxt[0] - cur[0]) * _ease(u)
+        lx = r.PX + (t - r.T0) / (r.T1 - r.T0) * r.PW
+        Y = r.PY + y * r.PH
+        Y = min(max(Y, r.PY + 380), 0.8 * self.H - 90)
+        img = Image.fromarray(f).convert('RGBA')
+        lay = Image.new('RGBA', img.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay)
+        txt = cur[2]
+        tw = d.textlength(txt, font=self.f_chip)
+        w = 60 + 50 + tw + 40
+        bx = lx + 50 if lx + 50 + w < self.W - 20 else lx - 50 - w
+        d.ellipse([lx - 30, Y - 30, lx + 30, Y + 30], outline=(255, 255, 255, 235), width=7)
+        d.rounded_rectangle([bx, Y - 58, bx + w, Y + 58], 30, fill=(11, 11, 11, 225))
+        d.ellipse([bx + 30, Y - 28, bx + 86, Y + 28], fill=cur[1] + (255,))
+        d.text((bx + 110, Y - 36), txt, font=self.f_chip, fill=(255, 255, 255, 255))
+        return np.asarray(Image.alpha_composite(img, lay).convert('RGB'))
+
+    def _end_setup(self):
+        """Under the end question: invite a second watch (Shorts loop by themselves)."""
+        r = self.r
+        if hasattr(r, 'Y_LINE'):                            # whole painting: the question appears at 57 s
+            self.end_t, y = 57.0, r.Y_LINE + 40
+        else:
+            self.end_t, y = r.T1 + 0.5, r.INTRO_Y
+        self.end_y = int(y + 215)
+        im = Image.new('RGBA', (self.W, 110), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        txt = 'Watch it again and follow one colour.'
+        self._ctext(d, 10, txt, self._fit(d, txt, ImageFont.truetype(r.p_artist, 70), self.W - 200),
+                    self.c_gold + (255,))
+        self.L_END = np.asarray(im).astype(np.float32)
+
+    def _end_line(self, f, t):
+        if t < self.end_t:
+            return f
+        from render_video import blend
+        a = min(1.0, (t - self.end_t - 0.4) / 0.8)
+        if a <= 0:
+            return f
+        if t > self.END - 0.8:
+            a *= max(0.0, (self.END - t) / 0.8)
+        g = f.astype(np.float32)
+        blend(g, self.L_END, self.end_y, a)
+        return np.clip(g, 0, 255).astype(np.uint8)
+
     # ----- per frame
     def _put(self, img, layer, a):
         if a <= 0:
@@ -370,7 +489,7 @@ class IntroRenderer:
 
     def frame(self, t):
         if t >= T_MUSIC:
-            return self.r.frame(t)
+            return self._end_line(self._line_label(self.r.frame(t), t), t)
         # hand over without the two texts on top of each other:
         # the opening fades out (7.25-7.6 s), then the title and legend fade in (7.6-8 s)
         plain = np.clip(self.base, 0, 255)

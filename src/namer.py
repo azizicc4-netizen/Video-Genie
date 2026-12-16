@@ -201,6 +201,9 @@ def describe(proj, rows, facts):
     by = f' by {proj.artist}' if proj.artist else ''
     text = DESCRIBE.format(title=proj.title, by=by, parts='\n'.join(lines),
                            facts='\n'.join(f'- {f}' for f in facts) or '- nothing unusual')
+    if proj.data.get('intro'):     # the video opens by explaining the idea: the title states it too
+        text += ('\n- This video opens by laying the rainbow across the piano keys, so prefer a title that states '
+                 'the idea, e.g. "Every colour in The Scream is a piano key 😱🎹".')
     d = _json(_ask([_image(proj.img, 1000), {'type': 'text', 'text': text}], effort='medium'))
     names = {r['track']['name'].lower(): r['track']['name'] for r in rows}
     parts = {names[k.lower()].lower(): str(v).strip()[:8] for k, v in (d.get('parts') or {}).items()

@@ -272,4 +272,15 @@ Code: `src/intro.py` (`IntroRenderer` wraps either mode's renderer). Per paintin
   mixer; kept in remix. report.txt lists the opening; whole mode notes that the harmony filter/brightness octave may
   play those colours differently after 8 s. "Import my music" expects the music to start right away with the opening.
 - Test frames with the opening: 0.5, 3, 6.9, 24, 45, 58 s (captions follow the file names).
+- Also with the opening on (owner, Dec 2026, "something is still missing"):
+  - Scan line: a label rides the line from 8 s: a ring at the height of the loudest pitched part's pixels with the
+    sounding note (same filtered part mask, same pitch class, a thin strip at the line), and "587 nm → C3" with the
+    colour dot; new text every 0.5 s, the height glides. Not for the radar or 'whole painting' (NOW PLAYING shows it).
+  - 'Whole painting': every note keeps its formula note's octave (nearest after the harmony filter's small move,
+    never below C2) instead of the brightness octave, so warm really sounds low and blue high, as the opening says.
+  - End: "Watch it again and follow one colour." (gold) under "Which painting should I / turn into music next?".
+  - Default title "Every colour in [Title] is a piano key [emoji]🎹" (then "[Title]: every colour is a piano key …",
+    max 70; + " #Shorts" in whole mode); description starts with "Light is a wave. We lay the rainbow across the 88
+    piano keys (red = lowest, violet = highest), so every colour in this painting plays its own note."; the Claude
+    title prompt asks for a title that states the idea. Off = all of this off (approved behaviour).
 

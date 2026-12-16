@@ -138,6 +138,9 @@ def yt_title(proj):
         return own[:100]
     artist, title = proj.artist, proj.title
     emoji = proj.data.get('emoji') or (proj.data.get('claude_desc') or {}).get('emoji') or '🎨'
+    if proj.data.get('intro'):
+        import intro
+        return intro.title(proj)
     t = f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧"
     if len(t) > 100:
         t = f"What does {title} sound like? {emoji}🎧"
@@ -169,7 +172,11 @@ def write(proj, score, warnings=()):
                          f"{tr['name']} → {tr['instrument']}")
     credit = ', '.join(x for x in [artist, f"{title} ({year})" if year else title, museum] if x)
     tags = ' '.join(t for t in [hashtag(title), hashtag(artist) if artist else ''] if len(t) > 1)
-    desc = (f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧\n\n"
+    first = ''
+    if proj.data.get('intro'):                  # the first line in the feed states the idea
+        import intro
+        first = intro.KEY_LINE + '\n\n'
+    desc = (first + f"What does {artist + chr(39) + 's ' if artist else ''}{title} sound like? {emoji}🎧\n\n"
             "Every note in this video comes from the painting itself. Each colour has its own real light "
             "frequency,\nand that frequency becomes a musical note. "
             + ("As the line turns around the picture like a radar, " if score.get('scan') == 'radar'
