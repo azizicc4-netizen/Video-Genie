@@ -104,10 +104,30 @@ def run(proj, score, log=print):
         wavfile.write(os.path.join(sdir, tr['file'] + '.wav'), SR,
                       (a / max(peak, 1e-6) * 0.9).astype(np.float32))
         log(f"stem {tr['file']}.wav")
+    if score.get('intro'):                               # the opening's piano notes (0-8 s)
+        import intro
+        a = render_track(intro.track(score), end)
+        g = intro_gain(mix, a)
+        peak = float(np.abs(a).max())
+        levels['0_intro_piano'] = peak * g
+        wavfile.write(os.path.join(sdir, '0_intro_piano.wav'), SR, (a / max(peak, 1e-6) * 0.9).astype(np.float32))
+        mix += a * g
+        log('stem 0_intro_piano.wav')
     import json
     with open(proj.work('levels.json'), 'w') as f:      # for the live mixer on the page
         json.dump(levels, f)
     return finish_mix(proj, mix)
+
+
+def intro_gain(mix, a):
+    """The opening's piano about as loud as the music after it (RMS of 10-50 s), a little under it."""
+    m = mix[int(10 * SR):int(50 * SR)]
+    rm = float(np.sqrt((m ** 2).mean())) if m.size else 0.0
+    on = a[np.abs(a).max(1) > 1e-4]
+    ra = float(np.sqrt((on ** 2).mean())) if on.size else 0.0
+    if rm <= 0 or ra <= 0:
+        return 1.0
+    return 0.8 * rm / ra
 
 
 def fade_end(proj):
@@ -161,6 +181,10 @@ def remix(proj, tracks):
         _, a = wavfile.read(os.path.join(proj.out, 'stems', t['file'] + '.wav'))
         a = a.astype(np.float32) / 0.9 * levels[t['file']] * t.get('volume', 100) / 100
         mix = a if mix is None else mix + a
+    ip = os.path.join(proj.out, 'stems', '0_intro_piano.wav')
+    if proj.data.get('intro') and '0_intro_piano' in levels and os.path.exists(ip):
+        _, a = wavfile.read(ip)                         # the opening: not on the mixer, same level as before
+        mix = mix + a.astype(np.float32) / 0.9 * levels['0_intro_piano']
     return finish_mix(proj, mix)
 
 

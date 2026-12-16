@@ -352,6 +352,9 @@ def dyn(t):
 
 
 def compose(proj):
+    global T0
+    import intro
+    T0 = intro.music_start(proj, 2.0)    # 2 s, or 8 s after the opening that explains the idea
     a = analyse(proj)
     st = settings(proj)
     style = a['style']
@@ -412,7 +415,8 @@ def compose(proj):
             notes=[name(x) for x in g['notes']]))
     return dict(mode='whole', style=style, key=a['key'], groups=groups, tracks=tracks,
                 T0=T0, T1=T1, END=END, FADE_END=FADE_END, bpm=BPM, scan='none',
-                centres=a['centres'], soft=a['soft'], parts={})
+                centres=a['centres'], soft=a['soft'], parts={},
+                intro=intro.plan(proj) if intro.enabled(proj) else None)
 
 
 # ---------------------------------------------------------------- pixel groups at any size
@@ -440,6 +444,9 @@ def run(proj, log=print):
             os.remove(os.path.join(mdir, f))
     for tr in score['tracks']:
         write_midi(tr, os.path.join(mdir, tr['file'] + '.mid'), BPM, END)
+    if score.get('intro'):
+        import intro
+        write_midi(intro.track(score), os.path.join(mdir, '0_intro_piano.mid'), BPM, END)
     with open(proj.work('events.json'), 'w') as f:
         json.dump(score, f, default=float)
     k = score['key']
@@ -567,7 +574,12 @@ def write_report(proj, score, warnings=()):
             'stems/ + audio.zip    one WAV per group (GeneralUser GS) + preview_mix.wav',
             'preview_mix.wav       light reverb, -14 LUFS, true peak -1.5 dB',
             'short_4k.mp4          the 2160x3840 Short (if exported)',
-            'Timeline: silence 0-2 s, music 2-58 s, silent by 59.5 s, 60 s in all.']
+            ('Timeline: the opening 0-8 s (0_intro_piano), music 8-58 s, silent by 59.5 s, 60 s in all.'
+             if score.get('intro') else 'Timeline: silence 0-2 s, music 2-58 s, silent by 59.5 s, 60 s in all.')]
+    if score.get('intro'):
+        from report import intro_lines
+        rep += intro_lines(score) + ['- After 8 s the harmony filter and the brightness octave may play these colours '
+                                     'differently (see the table above); the opening shows the formula\'s own note.']
     with open(os.path.join(proj.out, 'report.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(rep) + '\n')
     return desc, honest_lines(score)

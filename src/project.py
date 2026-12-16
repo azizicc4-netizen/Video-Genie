@@ -302,7 +302,7 @@ def auto_color(proj, i):
 def new_project(folder, painting_file, title='', artist='', year='', museum=''):
     os.makedirs(folder, exist_ok=True)
     data = dict(app='zamelody', version=1, painting=os.path.basename(painting_file), title=title,
-                artist=artist, year=year, museum=museum, parts=[])
+                artist=artist, year=year, museum=museum, parts=[], intro=True)   # the opening: on for new paintings
     path = os.path.join(folder, slug(title or os.path.splitext(os.path.basename(painting_file))[0])
                         + '.zamelody.json')
     p = Project(path, data)

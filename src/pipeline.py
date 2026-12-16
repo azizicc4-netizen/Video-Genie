@@ -69,6 +69,8 @@ def check_music(proj, music):
     import json
     import re
     start_ok = 2.0 if whole.is_whole(proj) else 4.0
+    if proj.data.get('intro'):         # the opening's piano starts at 0.15 s
+        start_ok = 0.15
     r = subprocess.run([config.FFMPEG, '-hide_banner', '-i', music, '-af', 'silencedetect=n=-50dB:d=0.3',
                         '-f', 'null', '-'], capture_output=True, text=True, **no_window())
     txt = r.stderr
@@ -80,8 +82,12 @@ def check_music(proj, music):
     if dur is not None and abs(dur - 60) > 0.5:
         w.append(f'Your track is {dur:.1f} s long, not 60 s. Export it from bar 1 to 60 s so it stays in sync.')
     if abs(start - start_ok) > 0.4:
-        w.append(f'The music starts at {start:.1f} s; it should start at {start_ok:g} s (the MIDI files start at '
-                 f'bar 1, with {start_ok:g} s of silence). Export from bar 1, without trimming the start.')
+        if proj.data.get('intro'):
+            w.append(f'The music starts at {start:.1f} s; with the opening it should start right away (the '
+                     f'0_intro_piano MIDI plays from 0.15 s; the other parts from 8 s). Export from bar 1.')
+        else:
+            w.append(f'The music starts at {start:.1f} s; it should start at {start_ok:g} s (the MIDI files start at '
+                     f'bar 1, with {start_ok:g} s of silence). Export from bar 1, without trimming the start.')
     return w, dur, start
 
 

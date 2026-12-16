@@ -22,6 +22,7 @@ from scipy import ndimage
 
 from colornote import name
 from instruments import drum_keys
+import intro
 
 T0, T1, END = 4.0, 56.0, 60.0          # scan start, scan end, video end (s)
 BPM = 60                               # default: 1 beat = 1 second
@@ -50,6 +51,8 @@ def angle_map(H, W):
 
 
 def compose(proj):
+    global T0
+    T0 = intro.music_start(proj, 4.0)    # 4 s, or 8 s after the opening that explains the idea
     H, W = proj.shape
     NOTE, SAT = proj.NOTE, proj.SAT
     k = proj.area_scale
@@ -196,7 +199,8 @@ def compose(proj):
             if ch == 9:
                 ch = 10
     return dict(tracks=tracks, parts={str(i): v for i, v in part_info.items()},
-                T0=T0, T1=T1, END=END, W=W, H=H, bpm=bpm, scan='radar' if radar else 'line')
+                T0=T0, T1=T1, END=END, W=W, H=H, bpm=bpm, scan='radar' if radar else 'line',
+                intro=intro.plan(proj) if intro.enabled(proj) else None)
 
 
 def figures(cols, k):
@@ -251,6 +255,8 @@ def run(proj, log=print):
             os.remove(os.path.join(mdir, f))
     for tr in score['tracks']:
         write_midi(tr, os.path.join(mdir, tr['file'] + '.mid'), score['bpm'])
+    if score.get('intro'):
+        write_midi(intro.track(score), os.path.join(mdir, '0_intro_piano.mid'), score['bpm'])
     with open(proj.work('events.json'), 'w') as f:
         json.dump(score, f, default=float)
     for tr in score['tracks']:

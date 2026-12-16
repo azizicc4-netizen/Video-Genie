@@ -92,6 +92,7 @@ const isWhole = () => !!(S.info && S.info.mode === 'whole');
 function applyMode() {
   const w = isWhole();
   $('#modeSel').value = w ? 'whole' : 'scan';
+  $('#introChk').checked = !!(S.info && S.info.intro);
   $('#step2Label').textContent = w ? 'Colour groups' : 'Mark the parts';
   $('#next2').textContent = w ? 'Next: colour groups →' : 'Next: mark the parts →';
   $('#wholeBox').classList.toggle('hidden', !w);
@@ -118,6 +119,16 @@ $('#modeSel').onchange = async () => {
     $('#mixBox').classList.add('hidden'); mixStop(); MIX.tracks = [];
     toast(r.mode === 'whole' ? 'Whole painting: the colour groups are found for you (step 2).'
                              : 'Scan line: mark the parts in step 2.');
+  } catch (e) { toast(e.message, true); }
+};
+$('#introChk').onchange = async () => {
+  try {
+    await flushSave();
+    const r = await api('/api/intro', { on: $('#introChk').checked });
+    S.info.intro = r.intro;
+    $('#previewOut').classList.add('hidden'); $('#previewOut2').classList.add('hidden');
+    toast(r.intro ? 'The video starts with the 8-second explanation. Make the preview again to see it.'
+                  : 'No explanation: the video starts as before.');
   } catch (e) { toast(e.message, true); }
 };
 const W = { data: null };
@@ -1082,9 +1093,14 @@ $('#btnCancel').onclick = () => api('/api/cancel', {});
 
 function showPreview(r) {
   const v = Date.now();
-  const times = ['0:02', '0:15', '0:24', '0:31', '0:45', '0:58'];
-  $('#frames').innerHTML = r.frames.map((f, i) =>
-    `<figure><img src="/files/${f}?${v}" alt=""><figcaption>${times[i] || ''}</figcaption></figure>`).join('');
+  const when = f => {                     // test_315.png -> 0:31.5
+    const m = /test_(\d+)\.png/.exec(f);
+    if (!m) return '';
+    const t = +m[1] / 10, sec = Math.floor(t), d = Math.round((t - sec) * 10);
+    return `0:${String(sec).padStart(2, '0')}${d ? '.' + d : ''}`;
+  };
+  $('#frames').innerHTML = r.frames.map(f =>
+    `<figure><img src="/files/${f}?${v}" alt=""><figcaption>${when(f)}</figcaption></figure>`).join('');
   $$('#frames img').forEach(img => img.onclick = () => {
     const lb = document.createElement('div');
     lb.className = 'lightbox';

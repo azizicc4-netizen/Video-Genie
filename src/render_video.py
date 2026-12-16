@@ -343,6 +343,17 @@ class Renderer:
         ha = ha.astype(np.float32)[..., None]
         reg[:] = reg * (1 - ha) + 255 * ha
 
+    def painting_only(self):
+        """The painting with its melted edges and no text (for the opening), and where the text block ends."""
+        f = self.base.copy()
+        f[:self.PY] = self.BGA
+        BGA, PY = self.BGA, self.PY
+        f[PY:PY + FADE] = BGA + (f[PY:PY + FADE] - BGA) * RAMP
+        if self.lift:
+            e = PY + self.PH
+            f[e - 200:e] = BGA + (f[e - 200:e] - BGA) * RAMP_B
+        return f, PY + int(FADE * 0.3)
+
     # ---------- one frame ----------
     def frame(self, t):
         T0, T1, END = self.T0, self.T1, self.END
@@ -419,8 +430,13 @@ def make_renderer(proj, score):
     """The renderer for the painting's mode, and its 6 preview times."""
     if score.get('mode') == 'whole':
         import render_whole
-        return render_whole.WholeRenderer(proj, score), render_whole.TEST_TIMES
-    return Renderer(proj, score), TEST_TIMES
+        r, times = render_whole.WholeRenderer(proj, score), render_whole.TEST_TIMES
+    else:
+        r, times = Renderer(proj, score), TEST_TIMES
+    if score.get('intro'):                     # the opening that explains the idea (first 8 s)
+        import intro
+        return intro.IntroRenderer(r, score), intro.TEST_TIMES
+    return r, times
 
 
 def test_frames(proj, score, log=print):

@@ -255,3 +255,21 @@ The owner's second brief. Chosen per painting in step 1 ("How the painting plays
   The look of the video (background, fonts, colours) works as in part 1; the method line options do not apply.
 - On a phone (and on click on a computer), tapping a colour group row shows only its pixels on the small painting
   (tap again = whole painting); on a phone the small painting stays pinned at the top while scrolling.
+
+## The opening that explains the idea (owner, Dec 2026)
+The owner: "people don't understand what we are doing". Plan with mock-ups: the artifact "Making Zamelody clear".
+Code: `src/intro.py` (`IntroRenderer` wraps either mode's renderer). Per painting `intro: true` (step 1 checkbox
+"Start with the explanation"; on for new paintings; off = the approved video exactly, The Scream MIDI byte-identical).
+- 0-1.5 s "THIS PAINTING / PLAYS ITSELF" + "Every colour you see is a note you hear." + a SOUND ON badge; the painting's
+  most common formula note plays softly at 0.15 s (sound from the start: the owner agreed to the new opening).
+- 1.5-4.3 s "LIGHT VIBRATES TOO" / "We lay the rainbow across the 88 piano keys." Keys coloured by the wavelength the
+  formula gives them: 780 nm = A0 (key 1), 530 nm = middle C, 380 nm = C8 (key 88); a run up every third key.
+- 4.3-8 s "WARM COLOURS SOUND LOW / COOL COLOURS SOUND HIGH": the densest vivid warm patch and cool patch (hue 150-250)
+  inside the safe area (below the melted edge, circle above the bottom 20%); circle + "this yellow · nm · THz · note",
+  line to its key, each note alone (formula note of the patch's average colour). No cool patch, or not higher: one colour.
+- Music then starts at 8 s: scan line 8-56 s (compose T0), whole painting 8-58 s; video stays 60 s. 0.5 s cross-fade.
+- Audio: extra stem/MIDI `0_intro_piano` (GeneralUser GS piano), level = 0.8 x the music's RMS (10-50 s); not on the
+  mixer; kept in remix. report.txt lists the opening; whole mode notes that the harmony filter/brightness octave may
+  play those colours differently after 8 s. "Import my music" expects the music to start right away with the opening.
+- Test frames with the opening: 0.5, 3, 6.9, 24, 45, 58 s (captions follow the file names).
+

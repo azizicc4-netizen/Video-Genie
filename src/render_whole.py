@@ -230,6 +230,17 @@ class WholeRenderer:
         text_c(d, 110, 'turn into music next?', self.f_line, self.c_text + (255,))
         return np.asarray(im).astype(np.float32)
 
+    def painting_only(self):
+        """The painting with its melted edges and no text (for the opening), and where the text block ends."""
+        f = self.base.copy()
+        f[:self.PY] = self.BGA
+        PY, PH, BGA, ft = self.PY, self.PH, self.BGA, self.fade_top
+        f[PY:PY + ft] = BGA + (f[PY:PY + ft] - BGA) * _ramp(ft)
+        if self.fade_bot:
+            e, fb = PY + PH, self.fade_bot
+            f[e - fb:e] = BGA + (f[e - fb:e] - BGA) * _ramp(fb, False)
+        return f, PY + int(ft * 0.3)
+
     # ---------- one frame ----------
     def frame(self, t):
         i = int(round(t * 30))

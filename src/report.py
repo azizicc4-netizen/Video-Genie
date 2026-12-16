@@ -215,6 +215,24 @@ def write(proj, score, warnings=()):
             ('Timeline: silence 0-4 s, the line turns 360° clockwise from 12 o\'clock 4-56 s, last chord fades to 60 s.'
              if score.get('scan') == 'radar' else
              'Timeline: silence 0-4 s, line crosses the painting 4-56 s, last chord fades to 60 s.')]
+    if score.get('intro'):
+        rep[-1] = rep[-1].replace('silence 0-4 s', 'the opening 0-8 s (0_intro_piano)').replace(' 4-56 s', ' 8-56 s')
+        rep += intro_lines(score)
     with open(os.path.join(proj.out, 'report.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(rep) + '\n')
     return desc, notes
+
+
+def intro_lines(score):
+    """What the opening showed, for report.txt (both modes)."""
+    p = score.get('intro') or {}
+    out = ['', 'THE OPENING (0-8 s)', '-' * 19,
+           'Hook "This painting plays itself", then the rainbow on the 88 piano keys (780 nm = A0, 530 nm = middle C,',
+           '380 nm = C8), then the colours below, each note alone. All notes from the formula.']
+    for k, word in (('warm', 'warm'), ('cool', 'cool')):
+        s = p.get(k)
+        if s:
+            out.append(f"- {word}: this {s['word']} RGB{tuple(s['rgb'])} -> {s['nm']} nm, {s['thz']} THz -> {s['name']}")
+    if p.get('warm') and not p.get('cool'):
+        out.append('- No cool colour strong enough (or none higher than the warm one), so only one colour is shown.')
+    return out

@@ -142,7 +142,8 @@ def project_info(p, masks=True):
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
                 yt_title=report_title(p), video_outdated=video_outdated(p),
                 style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p),
-                scan=p.data.get('scan') or 'line', mode=p.data.get('mode') or 'scan')
+                scan=p.data.get('scan') or 'line', mode=p.data.get('mode') or 'scan',
+                intro=bool(p.data.get('intro')))
 
 
 def tracks_of(p):
@@ -163,7 +164,7 @@ def video_fp(p):
     import hashlib
     d = p.data
     keys = dict(parts=[{k: v for k, v in pt.items() if k not in ('uid', 'emoji')} for pt in d.get('parts', [])],
-                style=stylemod.get(p), bpm=d.get('bpm'), scan=d.get('scan'), mode=d.get('mode'), whole=d.get('whole'),
+                style=stylemod.get(p), bpm=d.get('bpm'), scan=d.get('scan'), mode=d.get('mode'), whole=d.get('whole'), intro=d.get('intro'),
                 details=[d.get(k) for k in ('title', 'artist', 'year')])
     return hashlib.sha1(json.dumps(keys, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -591,6 +592,19 @@ def mode():
             p.data.pop('mode', None)
         p.save()
     return jsonify(mode=p.data.get('mode') or 'scan')
+
+
+@app.route('/api/intro', methods=['POST'])
+def intro_switch():
+    """The 8-second opening that explains the idea (rainbow on the piano + two colours), on or off."""
+    p = proj()
+    with LOCK:
+        if request.json.get('on'):
+            p.data['intro'] = True
+        else:
+            p.data.pop('intro', None)
+        p.save()
+    return jsonify(intro=bool(p.data.get('intro')))
 
 
 def whole_view(p):
