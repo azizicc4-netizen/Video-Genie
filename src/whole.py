@@ -54,7 +54,8 @@ def settings(proj):
     return dict(style='piano' if w.get('style') == 'piano' else 'ensemble',
                 groups=w.get('groups') if w.get('groups') in (3, 4, 5, 6) else 'auto',
                 soft=w.get('soft') if w.get('soft') in (0, 1, 2) else 0,
-                names=w.get('names') or {}, volume=w.get('volume') or {}, instr=w.get('instr') or {})
+                names=w.get('names') or {}, volume=w.get('volume') or {}, instr=w.get('instr') or {},
+                together=bool(w.get('together')))
 
 
 def is_whole(proj):
@@ -174,7 +175,7 @@ def analyse(proj):
     for g in groups:
         g['name'] = (st['names'].get(str(g['id'])) or g['auto_name']).strip()[:40]
     _instruments(groups, st['style'], st['instr'])
-    _rhythm(groups)
+    _rhythm(groups, together=st['together'])
     key = _harmony(groups)
     _octaves(groups, formula=bool(proj.data.get('intro')))
     return dict(groups=groups, key=key, centres=[float(x) for x in c], style=st['style'],
@@ -226,8 +227,16 @@ def drum_key(g):
     return k[0] if k else DRUM_KEY
 
 
-def _rhythm(groups):
-    """Relative to the painting: busiest brushwork = 8th notes, next two = quarters, calmest = whole notes."""
+def _rhythm(groups, together=False):
+    """Relative to the painting: busiest brushwork = 8th notes, next two = quarters, calmest = whole notes.
+    together (owner, Dec 2026, "play all instruments at the same time"): every group plays on the same beat,
+    a new note every 2 s, each note held until the next, so all instruments always sound together."""
+    if together:
+        for g in groups:
+            g['step'] = 4.0 if g['kind'] == 'white' else 2.0
+            g['held'] = True
+            g['legato'] = g['kind'] == 'colour'
+        return
     order = sorted(groups, key=lambda g: -g['T'])
     n = len(order)
     for r, g in enumerate(order):
@@ -406,6 +415,8 @@ def compose(proj):
                 else:
                     nt = g['notes'][j % len(g['notes'])]
                 dur = max(step * 1.3, 0.6) if style == 'piano' else (0.4 if drums else step * 0.97)
+                if g.get('legato'):                  # all together: held to the next note, no gap
+                    dur = step + 0.05
                 ev.append(dict(t=round(t, 3), dur=round(dur, 3), note=int(nt),
                                vel=int(np.clip(round(g['velocity'] * d + rng.uniform(-4, 4)), 1, 127)),
                                x=None, p=g['id']))

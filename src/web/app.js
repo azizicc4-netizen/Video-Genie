@@ -146,6 +146,7 @@ function showWhole() {
   $$('#wStyle button').forEach(b => b.classList.toggle('on', b.dataset.v === s.style));
   $('#wGroups').value = String(s.groups);
   $('#wSoft').value = String(s.soft);
+  $('#wTogether').checked = !!s.together;
   $('#wKey').innerHTML = d.key ? `The colours chose <b>${esc(d.key.name)}</b> (main chord ${esc(d.key.triad.join(' '))}).`
     : 'No coloured pixels: only light and dark.';
   $('#wGroupsList').innerHTML = d.groups.map((g, i) => `<div class="wrow" data-i="${i}">
@@ -228,6 +229,7 @@ async function wholeName(id, name) {
 $$('#wStyle button').forEach(b => b.onclick = () => loadWhole({ style: b.dataset.v }));
 $('#wGroups').onchange = () => loadWhole({ groups: $('#wGroups').value === 'auto' ? 'auto' : +$('#wGroups').value });
 $('#wSoft').onchange = () => loadWhole({ soft: +$('#wSoft').value });
+$('#wTogether').onchange = () => loadWhole({ together: $('#wTogether').checked });
 $('#wNameAll').onclick = async () => {
   if (!W.data) return;
   const b = $('#wNameAll');

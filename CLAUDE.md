@@ -283,4 +283,8 @@ Code: `src/intro.py` (`IntroRenderer` wraps either mode's renderer). Per paintin
     max 70; + " #Shorts" in whole mode); description starts with "Light is a wave. We lay the rainbow across the 88
     piano keys (red = lowest, violet = highest), so every colour in this painting plays its own note."; the Claude
     title prompt asks for a title that states the idea. Off = all of this off (approved behaviour).
+- **"All instruments together"** (owner, Dec 2026: "play all instruments at the same time", in the video), 'whole
+  painting' option in step 2, saved as `whole.together`: every colour group plays on the same beat, a new note every
+  2 s held until the next (legato, no rests); white stays the rolled chord every 4 s; black hits with the beat.
+  Off = the brushstroke rhythms above.
 

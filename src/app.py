@@ -628,7 +628,7 @@ def whole_view(p):
             rhythm=(steps.get(g['step'], '') if t else 'no sound') if g['kind'] != 'white' else 'rolled, every 4 s',
             bass=bool(g.get('bass')), volume=st['volume'].get(str(g['id']), 100) if t else None))
     choices = sorted({n for n, k in INSTRUMENTS if k is not None} | set(whole.GM))
-    return dict(settings=dict(style=st['style'], groups=st['groups'], soft=st['soft']),
+    return dict(settings=dict(style=st['style'], groups=st['groups'], soft=st['soft'], together=st['together']),
                 instruments=choices, drums=whole.drum_names(),
                 key=sc['key'], groups=groups, honest=whole.honest_lines(sc))
 
@@ -648,6 +648,11 @@ def whole_route():
                 w.pop('names', None)                 # other groups: the old names no longer fit
                 w.pop('volume', None)
                 w.pop('instr', None)
+            if 'together' in b:
+                if b['together']:
+                    w['together'] = True
+                else:
+                    w.pop('together', None)
             if 'soft' in b:
                 w['soft'] = b['soft'] if b['soft'] in (0, 1, 2) else 0
                 w.pop('names', None)
