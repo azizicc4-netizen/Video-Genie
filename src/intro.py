@@ -32,6 +32,26 @@ KEY_LINE = ("Light is a wave. We lay the rainbow across the 88 piano keys (red =
             "so every colour in this painting plays its own note.")
 
 
+def pinned(score):
+    """A first comment to pin under the Short (written only when the opening is on): how it works, in plain words."""
+    if score.get('mode') == 'whole':
+        bw = ("Black has no colour, so it plays no note (just a soft drum). White holds every colour, "
+              "so it plays all the painting's notes together." if score.get('style') != 'piano' else
+              "Black has no colour, so it stays silent. White holds every colour, "
+              "so it plays all the painting's notes together.")
+        moved = sum(len(g.get('moved') or []) for g in score.get('groups', []))
+        k = score.get('key') or {}
+        fit = (f" To sound good together, {moved} note{'s were' if moved != 1 else ' was'} moved by at most a whole "
+               f"tone to fit {k['name']}." if moved and k.get('name') else '')
+    else:
+        bw = "Black, white and grey have no colour, so they play no note: they become the rhythm."
+        fit = ''
+    return ("How it works: every colour is light, and light is a wave with its own frequency (in THz). "
+            "We lay the rainbow across the 88 piano keys: red light vibrates the slowest, so it is the lowest key; "
+            "violet vibrates the fastest, so it is the highest. " + bw + fit + "\n\n"
+            "Which colour did you follow? 🎧\n")
+
+
 def title(proj, end=''):
     """The default YouTube title with the opening: it states the idea instead of asking a question."""
     emoji = proj.data.get('emoji') or '🎨'
@@ -525,6 +545,8 @@ class IntroRenderer:
             d.ellipse([X - rr, Y - rr, X + rr, Y + rr], outline=(255, 255, 255, A), width=8)
             d.ellipse([X - 40, Y - 40, X + 40, Y + 40], fill=tuple(s['rgb']) + (A,), outline=(11, 11, 11, A), width=4)
             lines = [f"this {s['word']}", f"{s['nm']} nm · {s['thz']} THz", f"note {s['name']}"]
+            if s.get('plays'):        # 'whole painting': the harmony filter moved this note a little
+                lines.append(f"moved to {s['plays']} to fit {s['key_name']}")
             tw = max(d.textlength(x, font=self.f_semi) for x in lines)
             bx = X - 110 - tw - 60 if X > self.W / 2 else X + 110
             bx = min(max(bx, 30), self.W - tw - 90)
@@ -534,7 +556,8 @@ class IntroRenderer:
             d.rounded_rectangle([bx, by, bx + tw + 60, by + 75 * len(lines) + 30], 24, fill=(11, 11, 11, int(235 * a)))
             for i, x in enumerate(lines):
                 d.text((bx + 30, by + 18 + i * 75), x, font=self.f_semi,
-                       fill=(tuple(max(c, 90) for c in s['rgb']) if i == 0 else (255, 255, 255)) + (A,))
+                       fill=(tuple(max(c, 90) for c in s['rgb']) if i == 0 else
+                             tuple(self.c_gold) if i == 3 else (255, 255, 255)) + (A,))
             nm = s['name']
             w = d.textlength(nm, font=self.f_semi)
             d.text((kx - w / 2, self.KY + self.KH + 40), nm, font=self.f_semi, fill=(255, 255, 255, A))

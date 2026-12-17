@@ -191,6 +191,13 @@ def write(proj, score, warnings=()):
         f.write(desc)
     with open(os.path.join(proj.out, 'title.txt'), 'w', encoding='utf-8') as f:
         f.write(yt_title(proj) + '\n')
+    pin = os.path.join(proj.out, 'pinned_comment.txt')
+    if score.get('intro'):                      # with the opening: a pinned comment that explains the idea
+        import intro
+        with open(pin, 'w', encoding='utf-8') as f:
+            f.write(intro.pinned(score))
+    elif os.path.exists(pin):
+        os.remove(pin)
 
     W = 22
     rep = [f"ZAMELODY REPORT: {title}" + (f" by {artist}" if artist else '') + (f" ({year})" if year else ''),
@@ -239,7 +246,9 @@ def intro_lines(score):
     for k, word in (('warm', 'warm'), ('cool', 'cool')):
         s = p.get(k)
         if s:
-            out.append(f"- {word}: this {s['word']} RGB{tuple(s['rgb'])} -> {s['nm']} nm, {s['thz']} THz -> {s['name']}")
+            out.append(f"- {word}: this {s['word']} RGB{tuple(s['rgb'])} -> {s['nm']} nm, {s['thz']} THz -> {s['name']}"
+                       + (f" (in the music the harmony filter moved it to {s['plays']} to fit {s['key_name']}; "
+                          f"the screen says so)" if s.get('plays') else ''))
     if p.get('warm') and not p.get('cool'):
         out.append('- No cool colour strong enough (or none higher than the warm one), so only one colour is shown.')
     return out

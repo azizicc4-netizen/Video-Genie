@@ -271,6 +271,7 @@ async function openProject(promise) {
     $('#exportStatus').textContent = '';
     setInfo(info);
     refresh();
+    showPinned(info.pinned);
     if (info.has_video) showExport({ video: 'short_4k.mp4', description: info.description });
     else $('#desc').value = info.description || '';
     showTitle(info.yt_title);
@@ -1117,6 +1118,7 @@ function showPreview(r) {
   $('#report').textContent = r.report;
   $('#desc').value = r.description;
   showTitle(r.yt_title);
+  showPinned(r.pinned);
   $('#descPreview').textContent = (r.yt_title ? 'TITLE: ' + r.yt_title + '\n\n' : '') + (r.description || '');
   $('#descPreview').classList.remove('hidden');
   $('#previewOut').classList.remove('hidden');
@@ -1229,7 +1231,12 @@ $('#mixPlay').onclick = async () => {
 };
 $('#mixReset').onclick = () => MIX.tracks.forEach((t, i) => setMixVolume(i, 100));
 $('#audio').onplay = () => mixStop();
+function showPinned(text) {
+  $('#pinned').value = text || '';
+  $('#pinBox').classList.toggle('hidden', !text);
+}
 function showExport(r) {
+  if (r.pinned !== undefined) showPinned(r.pinned);
   $('#video').src = `/files/${r.video}?${Date.now()}`;
   if (r.description) $('#desc').value = r.description;
   showTitle(r.yt_title);
@@ -1287,6 +1294,11 @@ $('#copyTitle').onclick = async () => {
   toast('Title copied.');
 };
 
+$('#copyPinned').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#pinned').value); }
+  catch (e) { $('#pinned').select(); document.execCommand('copy'); }
+  toast('Comment copied.');
+};
 $('#copyDesc').onclick = async () => {
   try { await navigator.clipboard.writeText($('#desc').value); }
   catch (e) { $('#desc').select(); document.execCommand('copy'); }

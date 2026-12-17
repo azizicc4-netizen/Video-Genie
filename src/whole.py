@@ -441,7 +441,27 @@ def compose(proj):
     return dict(mode='whole', style=style, key=a['key'], groups=groups, tracks=tracks,
                 T0=T0, T1=T1, END=END, FADE_END=FADE_END, bpm=BPM, scan='none',
                 centres=a['centres'], soft=a['soft'], parts={},
-                intro=intro.plan(proj) if intro.enabled(proj) else None)
+                intro=intro_moves(intro.plan(proj), groups, a['key']) if intro.enabled(proj) else None)
+
+
+def intro_moves(plan, groups, key):
+    """The opening shows each colour's formula note. If the harmony filter moved that note in its colour group,
+    say so on screen ('moved to C#3 to fit A major'), so what the viewer is told matches what the music plays."""
+    cols = [g for g in groups if g['kind'] == 'colour' and g.get('notes')]
+    for k in ('warm', 'cool'):
+        s = plan.get(k)
+        if not s or not cols or not key:
+            continue
+        g = min(cols, key=lambda g: min(abs(g['hue'] - s['hue']), 360 - abs(g['hue'] - s['hue'])))
+        to = dict(g.get('moved') or []).get(NAMES[s['note'] % 12])
+        if to is None:
+            continue
+        pc = NAMES.index(to)
+        cand = [n for n in g['notes'] if n % 12 == pc]
+        n = min(cand, key=lambda n: abs(n - s['note'])) if cand else \
+            min((s['note'] + d for d in (-2, -1, 1, 2) if (s['note'] + d) % 12 == pc), key=lambda n: abs(n - s['note']))
+        s.update(plays=name(n), plays_note=int(n), key_name=key['name'], group=g['name'])
+    return plan
 
 
 # ---------------------------------------------------------------- pixel groups at any size
@@ -574,6 +594,13 @@ def write_report(proj, score, warnings=()):
         f.write(desc)
     with open(os.path.join(proj.out, 'title.txt'), 'w', encoding='utf-8') as f:
         f.write(yt_title(proj) + '\n')
+    pin = os.path.join(proj.out, 'pinned_comment.txt')
+    if score.get('intro'):                      # with the opening: a pinned comment that explains the idea
+        import intro
+        with open(pin, 'w', encoding='utf-8') as f:
+            f.write(intro.pinned(score))
+    elif os.path.exists(pin):
+        os.remove(pin)
     st = score['style']
     k = score.get('key')
     W = 20

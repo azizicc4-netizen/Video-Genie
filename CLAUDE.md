@@ -291,4 +291,8 @@ Code: `src/intro.py` (`IntroRenderer` wraps either mode's renderer). Per paintin
   opening on, from 8 s a small rainbow keyboard (140 px) sits on the melted top edge of the painting (under the method
   line in scan mode; under the text block in 'whole painting'): keys the music uses are bright, the rest faint
   (alpha 70), and each key lights up (white outline, lifted) while its note sounds. Fades in 7.6-8.4 s, out with the end.
+- **Honest in 'whole painting'** (Dec 2026, from the plan): if the harmony filter moved the note of a colour the opening
+  shows, its label adds "moved to C#3 to fit A major" (gold), and report.txt says so. Scan mode never moves notes.
+- **Comment to pin** (plan idea 9): with the opening on, the export writes `pinned_comment.txt` ("How it works: ..."; whole
+  mode also says how many notes were moved into the key) and step 4 shows it with a Copy button.
 

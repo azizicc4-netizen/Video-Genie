@@ -140,6 +140,7 @@ def project_info(p, masks=True):
                 warnings=pipeline.warnings_for(p),
                 has_preview=have('preview_mix.wav'), has_video=have('short_4k.mp4'),
                 has_final=have('short_4k_final_music.mp4'), description=read(p, 'description.txt'),
+                pinned=read(p, 'pinned_comment.txt'),
                 yt_title=report_title(p), video_outdated=video_outdated(p),
                 style=stylemod.get(p), style_defaults=stylemod.DEFAULTS, bpm=compose_bpm(p),
                 scan=p.data.get('scan') or 'line', mode=p.data.get('mode') or 'scan',
@@ -921,6 +922,7 @@ def preview():
         return dict(frames=[os.path.relpath(f, p.folder).replace(os.sep, '/') for f in frames],
                     audio='preview_mix.wav', report=read(p, 'report.txt'),
                     description=read(p, 'description.txt'), yt_title=report_title(p),
+                    pinned=read(p, 'pinned_comment.txt'),
                     tracks=[dict(name=t['name'], instrument=t['instrument'], color=t['color'],
                                  file=t['file'], notes=len(t['events']), rhythm=t['rhythm'],
                                  volume=t.get('volume', 100), level=levels.get(t['file'], 0.0),
@@ -953,6 +955,7 @@ def export():
             f.write(fp)
         log('Done.')
         return dict(video='short_4k.mp4', description=read(p, 'description.txt'), yt_title=report_title(p),
+                    pinned=read(p, 'pinned_comment.txt'),
                     report=read(p, 'report.txt'), folder=p.folder)
     return start_job('export', fn)
 
