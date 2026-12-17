@@ -287,4 +287,8 @@ Code: `src/intro.py` (`IntroRenderer` wraps either mode's renderer). Per paintin
   painting' option in step 2, saved as `whole.together`: every colour group plays on the same beat, a new note every
   2 s held until the next (legato, no rests); white stays the rolled chord every 4 s; black hits with the beat.
   Off = the brushstroke rhythms above.
+- **The piano stays** (owner, Dec 2026: "keep that piano that shows all the colours used in the painting"): with the
+  opening on, from 8 s a small rainbow keyboard (140 px) sits on the melted top edge of the painting (under the method
+  line in scan mode; under the text block in 'whole painting'): keys the music uses are bright, the rest faint
+  (alpha 70), and each key lights up (white outline, lifted) while its note sounds. Fades in 7.6-8.4 s, out with the end.
 

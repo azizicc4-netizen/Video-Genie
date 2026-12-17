@@ -203,6 +203,7 @@ class IntroRenderer:
         self.L_RANGE = self._range_labels()
         self._label_setup()
         self._end_setup()
+        self._strip_setup(score)
 
     # ----- static pieces
     def _keys(self):
@@ -412,6 +413,70 @@ class IntroRenderer:
         blend(g, self.L_END, self.end_y, a)
         return np.clip(g, 0, 255).astype(np.uint8)
 
+    # ----- the piano strip that stays (owner, Dec 2026: "keep that piano")
+    def _strip_setup(self, score):
+        """A small rainbow keyboard on the melted top edge of the painting for the rest of the video: the keys
+        this painting's music uses are bright, the others dim; each key lights up while its note sounds."""
+        r = self.r
+        self.pitched_ev = [e for tr in score['tracks'] if tr.get('channel') != 9 for e in tr['events']]
+        used = {e['note'] - 20 for e in self.pitched_ev if 1 <= e['note'] - 20 <= 88}
+        self.used = used
+        if hasattr(r, 'fade_top'):                          # whole painting: under its text block
+            top = r.PY + int(r.fade_top * 0.3) + 22
+        else:                                               # scan: under the method line, if there is one
+            foot = r.FOOT.shape[0] if getattr(r, 'FOOT', None) is not None else 0
+            top = r.PY + 6 + foot + 18
+        self.SY, self.SH = int(top), 140
+        self.SX0, self.SX1 = 80, self.W - 80
+        whites = [k for k in range(1, 89) if (k - 1) % 12 not in BLACK_PC]
+        kw = (self.SX1 - self.SX0) / len(whites)
+        self.srect = {}
+        cx = {}
+        for i, k in enumerate(whites):
+            x = self.SX0 + i * kw
+            self.srect[k] = (x, 24, x + kw - 2, 24 + self.SH)
+            cx[k] = x + kw / 2
+        for k in range(1, 89):
+            if (k - 1) % 12 in BLACK_PC:
+                x = cx[k - 1] + kw / 2 - kw * 0.32
+                self.srect[k] = (x, 24, x + kw * 0.64, 24 + self.SH * 0.6)
+        im = Image.new('RGBA', (self.W, self.SH + 40), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for black in (False, True):
+            for k in range(1, 89):
+                if (((k - 1) % 12) in BLACK_PC) != black:
+                    continue
+                c = _wl_rgb(_key_nm(k))
+                if black:
+                    c = tuple(int(v * 0.5) for v in c)
+                a = 255 if k in used else 70                  # unused keys: faint
+                d.rectangle(self.srect[k], fill=c + (a,), outline=(11, 11, 11, 255) if black else None,
+                            width=2 if black else 0)
+        self.STRIP = im
+
+    def _strip(self, f, t):
+        a = _ease((t - T_MUSIC + 0.4) / 0.8)
+        if t > self.END - 0.8:
+            a *= max(0.0, (self.END - t) / 0.8)
+        if a <= 0:
+            return f
+        im = self.STRIP.copy()
+        d = ImageDraw.Draw(im)
+        for e in self.pitched_ev:
+            if e['t'] <= t < e['t'] + e['dur']:
+                k = e['note'] - 20
+                if k in self.srect:
+                    x0, y0, x1, y1 = self.srect[k]
+                    v = 1 - 0.5 * min(1.0, (t - e['t']) / 0.6)     # bright on the attack, then glows
+                    d.rectangle([x0 - 2, y0 - 18 * v, x1 + 2, y1], outline=(255, 255, 255, int(255 * v)), width=5)
+        from render_video import blend
+        y = self.SY - 24
+        g = f[y:y + im.size[1]].astype(np.float32)
+        blend(g, np.asarray(im).astype(np.float32), 0, a)
+        f = f.copy()
+        f[y:y + im.size[1]] = np.clip(g, 0, 255).astype(np.uint8)
+        return f
+
     # ----- per frame
     def _put(self, img, layer, a):
         if a <= 0:
@@ -489,7 +554,7 @@ class IntroRenderer:
 
     def frame(self, t):
         if t >= T_MUSIC:
-            return self._end_line(self._line_label(self.r.frame(t), t), t)
+            return self._end_line(self._line_label(self._strip(self.r.frame(t), t), t), t)
         # hand over without the two texts on top of each other:
         # the opening fades out (7.25-7.6 s), then the title and legend fade in (7.6-8 s)
         plain = np.clip(self.base, 0, 255)
